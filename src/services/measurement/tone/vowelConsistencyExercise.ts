@@ -16,9 +16,6 @@ export function measureVowelConsistency(
 ): VowelConsistencyMeasurement {
   const centroidOverTime: number[] = [];
 
-  let rejectedInvalidFrames = 0;
-  let rejectedLowEnergyFrames = 0;
-
   for (const frame of fftFrames) {
     if (
       frame.length === 0 ||
@@ -27,7 +24,6 @@ export function measureVowelConsistency(
       !Number.isInteger(fftSize) ||
       fftSize <= 0
     ) {
-      rejectedInvalidFrames++;
       continue;
     }
 
@@ -49,12 +45,10 @@ export function measureVowelConsistency(
     }
 
     if (!isValidFrame || !Number.isFinite(magnitudeSum)) {
-      rejectedInvalidFrames++;
       continue;
     }
 
     if (magnitudeSum <= 0) {
-      rejectedLowEnergyFrames++;
       continue;
     }
 
@@ -69,7 +63,6 @@ export function measureVowelConsistency(
       centroid <= 0 ||
       centroid > sampleRate / 2
     ) {
-      rejectedInvalidFrames++;
       continue;
     }
 

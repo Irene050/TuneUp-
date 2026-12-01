@@ -1,77 +1,75 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useRef,
+useState,
 } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-    createToneWaveformBars,
-    LiveToneMonitorCard,
-    type ToneWaveformProps,
+createToneWaveformBars,
+LiveToneMonitorCard,
+type ToneWaveformProps,
 } from '@/components/SharedToneComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_FFT_HOP_SIZE,
-    EXERCISE_FFT_SIZE,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_FFT_HOP_SIZE,
+EXERCISE_FFT_SIZE,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    type Tier,
-    VOWEL_CONSISTENCY_PARAMS,
-    type VowelConsistencyParams,
+type Tier,
+VOWEL_CONSISTENCY_PARAMS,
+type VowelConsistencyParams,
 } from '@/constants/params';
 import {
-    type LiveAudioFrame,
-    useAudioRecorder,
+type LiveAudioFrame,
+useAudioRecorder,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  RepetitionExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    type ExercisePreparationStep,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseRepetitionBreakdown,
-    type ExerciseSummaryItem,
+ExerciseCountdownScreen,
+type ExercisePreparationStep,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseRepetitionBreakdown,
+type ExerciseSummaryItem,
 } from '@/screens/exercises/ExerciseScreen';
 import {
-    generateVowelConsistencyParams,
+generateVowelConsistencyParams,
 } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import {
-    getLatestAssessment,
+getLatestAssessment,
 } from '@/services/assessment/assessmentRepository';
 import { auth } from '@/services/firebase/config';
 import {
-    measureVowelConsistency,
+measureVowelConsistency,
 } from '@/services/measurement/tone/vowelConsistencyExercise';
 import {
-    saveCompletedExercise,
+saveCompletedExercise,
 } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import {
-    scoreVowelConsistencyExercise,
-    type VowelConsistencyScoreResult,
+scoreVowelConsistencyExercise,
+type VowelConsistencyScoreResult,
 } from '@/services/scoring/tone/vowelConsistencyExercise';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+RepetitionExercisePhase,
+} from '@/types/exercises';
 import { samplesToFFTFrames } from '@/utils/dsp/fft';
-import { clamp } from '@/utils/utils';
-import { formatNumber } from '@/utils/utils';
+import { clamp, formatNumber, hasSufficientRecordedSignal } from '@/utils/utils';
 
 const REST_MS = 1200;
 

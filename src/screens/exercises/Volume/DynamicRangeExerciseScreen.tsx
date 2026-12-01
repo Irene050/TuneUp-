@@ -8,17 +8,13 @@ import { COLORS, EXERCISE_COUNTDOWN_SECONDS, EXERCISE_REFERENCE_NOTE_DURATION_SE
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import { DYNAMIC_RANGE_PARAMS, type DynamicRangeParams, type Tier } from '@/constants/params';
 import { useAudioRecorder, type LiveAudioFrame } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  RecordingExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateDynamicRangeParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -27,11 +23,14 @@ import { measureDynamicRange, type RepetitionInterval } from '@/services/measure
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchComponentProgress, fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreDynamicRange } from '@/services/scoring/volume/dynamicRangeExercise';
-import { sleep } from '@/utils/utils';
-import { concatenateRepetitions, fixedDurationSamples, hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+RecordingExercisePhase,
+} from '@/types/exercises';
 import { normalizeVolumeDbfs } from '@/utils/dsp/volumeAnalysis';
 import { playSingleNote } from '@/utils/music/notePlayer';
 import { createMusicalNote, frequencyToMidi } from '@/utils/music/notes';
+import { compareTimestamps, concatenateRepetitions, fixedDurationSamples, hasSufficientRecordedSignal, sleep } from '@/utils/utils';
 
 const PHASES_PER_REPETITION = 3;
 const PROCESSING_MIN_DURATION_MS = 100;
@@ -247,7 +246,7 @@ export default function DynamicRangeExercise({
                 record.templateId === 'dynamicRange' &&
                 record.tier === currentTier,
             )
-            .sort((a, b) => Number(a.timestamp ?? 0) - Number(b.timestamp ?? 0));
+            .sort(compareTimestamps);
 
           recentScores = recentRecords
             .slice(-5)

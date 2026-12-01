@@ -2,6 +2,7 @@ import {
   filterByClarity,
   trackPitchOverTime,
 } from '@/utils/dsp/pitch';
+import { isPositiveFiniteNumber } from '@/utils/utils';
 
 export interface MelodicPatternMeasurement {
   detectedFreqs: number[];
@@ -28,9 +29,7 @@ export function measureMelodicPatternMatching(
       ),
       minClarity,
     ).filter(
-      frame =>
-        Number.isFinite(frame.frequency) &&
-        frame.frequency > 0,
+      frame => isPositiveFiniteNumber(frame.frequency),
     );
 
     if (frames.length === 0) {

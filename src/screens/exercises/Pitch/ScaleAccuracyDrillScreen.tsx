@@ -1,49 +1,45 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useRef,
+useState,
 } from 'react';
 import { Alert, BackHandler, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-    LivePitchIndicator as ExerciseLivePitchIndicator,
-    RecordingNoteSequence,
+LivePitchIndicator as ExerciseLivePitchIndicator,
+RecordingNoteSequence,
 } from '@/components/SharedPitchComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_RECORDING_INTERVAL_MS,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_RECORDING_INTERVAL_MS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    SCALE_ACCURACY_PARAMS,
-    type ScaleAccuracyParams,
-    type Tier,
+SCALE_ACCURACY_PARAMS,
+type ScaleAccuracyParams,
+type Tier,
 } from '@/constants/params';
 import {
-    useAudioRecorder,
-    type LiveAudioFrame,
+useAudioRecorder,
+type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
-    MetricCard,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
+MetricCard,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateScaleAccuracyParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -51,29 +47,32 @@ import { auth } from '@/services/firebase/config';
 import { measureScaleAccuracyDrill } from '@/services/measurement/pitch/scaleAccuracyDrill';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import {
-    scoreScaleAccuracyDrill,
-    type ScaleAccuracyScoreResult,
+scoreScaleAccuracyDrill,
+type ScaleAccuracyScoreResult,
 } from '@/services/scoring/pitch/scaleAccuracyDrill';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+StandardExercisePhase,
+} from '@/types/exercises';
 import {
-    calcLiveStability,
-    calcPitchAccuracy,
-    segmentIntoNotes,
+calcLiveStability,
+calcPitchAccuracy,
+segmentIntoNotes,
 } from '@/utils/dsp/pitch';
-import { averageFinite } from '@/utils/utils';
 import {
-    disposeNotePlayer,
-    playNoteSequence,
+disposeNotePlayer,
+playNoteSequence,
 } from '@/utils/music/notePlayer';
 import {
-    frequencyToNoteName,
-    getRandomScale,
-    type VocalRange,
+frequencyToNoteName,
+getRandomScale,
+type VocalRange,
 } from '@/utils/music/notes';
+import { averageFinite, hasSufficientRecordedSignal } from '@/utils/utils';
 
 const NOTE_DURATION_SECONDS = 0.8;
 const RECORDING_MIN_DURATION_MS = 5000;

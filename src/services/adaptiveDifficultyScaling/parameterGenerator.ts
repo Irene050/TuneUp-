@@ -50,6 +50,7 @@ import {
   frequencyToMidi,
   midiToFrequency,
 } from '@/utils/music/notes';
+import { isValidScore } from '@/utils/utils';
 import {
   calculateAdjustedParameterBounds,
 } from './adaptiveDifficultyScaling';
@@ -59,6 +60,9 @@ export interface AdaptiveParameterInput {
   recentScores: number[];
 }
 
+function midiToRoundedFrequency(midi: number): number {
+  return Number(midiToFrequency(midi).toFixed(3));
+}
 
 export type GenerateSustainedExhaleParamsInput = AdaptiveParameterInput;
 function generateSustainedBreathParams({
@@ -2035,9 +2039,7 @@ function generateQuickIntervalJumpFrequencies(
     (_, index) => startMidi + index,
   );
 
-  return sequence.map((midi) =>
-    Number(midiToFrequency(midi).toFixed(3)),
-  );
+  return sequence.map(midiToRoundedFrequency);
 }
 
 export interface GenerateQuickIntervalJumpParamsInput {
@@ -2153,10 +2155,7 @@ function generateVocalRunFrequencies(
   }
 
   const validScores = recentScores.filter(
-    (score) =>
-      Number.isFinite(score) &&
-      score >= 0 &&
-      score <= 100,
+    isValidScore,
   );
 
   const averageScore =
@@ -2246,9 +2245,7 @@ function generateVocalRunFrequencies(
   const selectedMidis =
     choices[Math.floor(Math.random() * choices.length)];
 
-  return selectedMidis.map((midi) =>
-    Number(midiToFrequency(midi).toFixed(3)),
-  );
+  return selectedMidis.map(midiToRoundedFrequency);
 }
 
 export function generateVocalRunAccuracyParams({

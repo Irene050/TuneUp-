@@ -1,90 +1,88 @@
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useMemo,
+useRef,
+useState,
 } from 'react';
 import { BackHandler, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-    createToneWaveformBars,
-    LiveToneMonitorCard,
-    type ToneWaveformProps,
+createToneWaveformBars,
+LiveToneMonitorCard,
+type ToneWaveformProps,
 } from '@/components/SharedToneComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_FFT_HOP_SIZE,
-    EXERCISE_FFT_SIZE,
-    EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_FFT_HOP_SIZE,
+EXERCISE_FFT_SIZE,
+EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    type Tier,
-    WAVEFORM_SMOOTHNESS_PARAMS,
-    type WaveformSmoothnessParams,
+type Tier,
+WAVEFORM_SMOOTHNESS_PARAMS,
+type WaveformSmoothnessParams,
 } from '@/constants/params';
 import {
-    type LiveAudioFrame,
-    useAudioRecorder,
+type LiveAudioFrame,
+useAudioRecorder,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import {
-    generateWaveformSmoothnessParams,
+generateWaveformSmoothnessParams,
 } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import {
-    getLatestAssessment,
+getLatestAssessment,
 } from '@/services/assessment/assessmentRepository';
 import { auth } from '@/services/firebase/config';
 import {
-    measureWaveformSmoothness,
-    type WaveformSmoothnessMeasurement,
+measureWaveformSmoothness,
+type WaveformSmoothnessMeasurement,
 } from '@/services/measurement/tone/waveformSmoothnessDrill';
 import {
-    saveCompletedExercise,
+saveCompletedExercise,
 } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import {
-    scoreWaveformSmoothnessDrill,
-    type WaveformSmoothnessScoreResult,
+scoreWaveformSmoothnessDrill,
+type WaveformSmoothnessScoreResult,
 } from '@/services/scoring/tone/waveformSmoothnessDrill';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+StandardExercisePhase,
+} from '@/types/exercises';
 import {
-    samplesToFFTFrames,
+samplesToFFTFrames,
 } from '@/utils/dsp/fft';
-import { clamp } from '@/utils/utils';
 import {
-    disposeNotePlayer,
-    playSingleNote,
+disposeNotePlayer,
+playSingleNote,
 } from '@/utils/music/notePlayer';
 import {
-    frequencyToNoteName,
-    getRandomPitchNote,
-    getSemitoneDistance,
-    type VocalRange,
+frequencyToNoteName,
+getRandomPitchNote,
+getSemitoneDistance,
+type VocalRange,
 } from '@/utils/music/notes';
-import { formatNumber } from '@/utils/utils';
+import { clamp, formatNumber, hasSufficientRecordedSignal } from '@/utils/utils';
 
 type Props = ExerciseTierProps;
 

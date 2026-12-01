@@ -5,32 +5,31 @@ import { BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  ExerciseNoAudioModal,
-  ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-  COLORS,
-  EXERCISE_COUNTDOWN_SECONDS,
-  EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
-  VOLUME_ANALYSIS_WINDOW_MS,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
+VOLUME_ANALYSIS_WINDOW_MS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-  VOLUME_BAND_TARGETING_PARAMS,
-  type Tier,
-  type VolumeBandTargetingParams,
+VOLUME_BAND_TARGETING_PARAMS,
+type Tier,
+type VolumeBandTargetingParams,
 } from '@/constants/params';
 import {
-  useAudioRecorder,
-  type LiveAudioFrame,
+useAudioRecorder,
+type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
 import { usePhaseState } from '@/hooks/usePhaseState';
-import type { StandardExercisePhase } from '@/types/exercises';
 import ExerciseScreen, {
-  ExerciseCountdownScreen,
-  ExercisePreparingScreen,
-  ExerciseProcessingScreen,
-  ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateVolumeBandTargetingParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -38,17 +37,17 @@ import { auth } from '@/services/firebase/config';
 import { measureVolumeBandTargeting } from '@/services/measurement/volume/volumeBandTargeting';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-  fetchComponentProgress,
-  fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreVolumeBandTargeting } from '@/services/scoring/volume/volumeBandTargeting';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
-import { clamp } from '@/utils/utils';
+import type { StandardExercisePhase } from '@/types/exercises';
 import { playSingleNote } from '@/utils/music/notePlayer';
 import {
-  createMusicalNote,
-  frequencyToMidi,
+createMusicalNote,
+frequencyToMidi,
 } from '@/utils/music/notes';
+import { clamp, hasSufficientRecordedSignal } from '@/utils/utils';
 
 const DEFAULT_TIER: Tier = 'beginner';
 const HISTORY_LIMIT = 60;

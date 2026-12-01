@@ -1,38 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
+useCallback,
+useEffect,
+useRef,
+useState,
 } from 'react';
 import { BackHandler, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  ExerciseNoAudioModal,
-  ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-  COLORS,
-  EXERCISE_COUNTDOWN_SECONDS,
-  EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-  VOLUME_CONTROL_STABILITY_PARAMS,
-  type Tier,
-  type VolumeControlStabilityParams,
+VOLUME_CONTROL_STABILITY_PARAMS,
+type Tier,
+type VolumeControlStabilityParams,
 } from '@/constants/params';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type { StandardExercisePhase } from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-  ExerciseCountdownScreen,
-  ExercisePreparingScreen,
-  ExerciseProcessingScreen,
-  ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateVolumeControlStabilityParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -40,21 +39,22 @@ import { auth } from '@/services/firebase/config';
 import { measureVolumeControlStability } from '@/services/measurement/volume/volumeControlStability';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-  fetchComponentProgress,
-  fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreVolumeControlStability } from '@/services/scoring/volume/volumeControlStability';
-import {
-  concatenateRepetitions,
-  fixedDurationSamples,
-  hasSufficientRecordedSignal,
-} from '@/utils/utils';
+import type { StandardExercisePhase } from '@/types/exercises';
 import { playSingleNote } from '@/utils/music/notePlayer';
 import {
-  createMusicalNote,
-  getVocalRangeMidiBounds,
-  midiToNoteName,
+createMusicalNote,
+getVocalRangeMidiBounds,
+midiToNoteName,
 } from '@/utils/music/notes';
+import {
+concatenateRepetitions,
+fixedDurationSamples,
+hasSufficientRecordedSignal,
+} from '@/utils/utils';
 
 const DEFAULT_REFERENCE_MIDI = 60;
 const MAX_LIVE_HISTORY = 40;

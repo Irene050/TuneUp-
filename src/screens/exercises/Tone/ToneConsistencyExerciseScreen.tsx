@@ -1,47 +1,43 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useMemo,
+useRef,
+useState,
 } from 'react';
 import { BackHandler, ScrollView, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import { LiveToneMonitorCard } from '@/components/SharedToneComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_FFT_HOP_SIZE,
-    EXERCISE_FFT_SIZE,
-    EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
-    TONE_WAVEFORM_BAR_COUNT,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_FFT_HOP_SIZE,
+EXERCISE_FFT_SIZE,
+EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
+TONE_WAVEFORM_BAR_COUNT,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import type { Tier } from '@/constants/params';
 import {
-    TONE_CONSISTENCY_PARAMS,
-    type ToneConsistencyParams,
+TONE_CONSISTENCY_PARAMS,
+type ToneConsistencyParams,
 } from '@/constants/params';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
-    MetricCard,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
+MetricCard,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateToneConsistencyParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -49,22 +45,24 @@ import { auth } from '@/services/firebase/config';
 import { measureToneConsistency } from '@/services/measurement/tone/toneConsistencyExercise';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreToneConsistencyExercise } from '@/services/scoring/tone/toneConsistencyExercise';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+StandardExercisePhase,
+} from '@/types/exercises';
 import { samplesToFFTFrames } from '@/utils/dsp/fft';
-import { clamp } from '@/utils/utils';
 import {
-    disposeNotePlayer,
-    playSingleNote,
+disposeNotePlayer,
+playSingleNote,
 } from '@/utils/music/notePlayer';
 import {
-    getRandomPitchNote,
-    type VocalRange,
+getRandomPitchNote,
+type VocalRange,
 } from '@/utils/music/notes';
-import { formatFrequency } from '@/utils/utils';
+import { clamp, formatFrequency, hasSufficientRecordedSignal } from '@/utils/utils';
 
 
 type Phase = StandardExercisePhase;
@@ -199,7 +197,6 @@ export default function ToneConsistencyExerciseScreen({
   const [vocalRange, setVocalRange] = useState<VocalRange | null>(null);
   const [countdown, setCountdown] = useState(EXERCISE_COUNTDOWN_SECONDS);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [listenElapsedSeconds, setListenElapsedSeconds] = useState(0);
   const [currentRep, setCurrentRep] = useState(1);
 
   const [liveTone, setLiveTone] = useState<LiveToneState>({
@@ -243,9 +240,6 @@ export default function ToneConsistencyExerciseScreen({
   const recordingTimerRef =
     useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const listeningTimerRef =
-    useRef<ReturnType<typeof setInterval> | null>(null);
-
   const repetitionSamplesRef = useRef<Float32Array[]>([]);
   const repetitionFFTFramesRef = useRef<Float32Array[][]>([]);
 
@@ -284,10 +278,6 @@ export default function ToneConsistencyExerciseScreen({
       recordingTimerRef.current = null;
     }
 
-    if (listeningTimerRef.current) {
-      clearInterval(listeningTimerRef.current);
-      listeningTimerRef.current = null;
-    }
   }, []);
 
   useEffect(() => {
@@ -437,27 +427,7 @@ export default function ToneConsistencyExerciseScreen({
     }
 
     clearTimers();
-    setListenElapsedSeconds(0);
     setExercisePhase('listening');
-
-    const startTime = Date.now();
-
-    listeningTimerRef.current = setInterval(() => {
-      if (
-        !mountedRef.current ||
-        exitingRef.current ||
-        pausedRef.current ||
-        quitInProgressRef.current
-      ) {
-        return;
-      }
-
-      const elapsedSeconds = (Date.now() - startTime) / 1000;
-
-      setListenElapsedSeconds(
-        Math.min(elapsedSeconds, EXERCISE_REFERENCE_NOTE_DURATION_SECONDS),
-      );
-    }, 50);
 
     try {
       const targetToPlay =
@@ -497,8 +467,6 @@ export default function ToneConsistencyExerciseScreen({
     ) {
       return false;
     }
-
-    setListenElapsedSeconds(EXERCISE_REFERENCE_NOTE_DURATION_SECONDS);
 
     return true;
   }, [clearTimers, generatedTarget, setExercisePhase]);
@@ -674,7 +642,6 @@ export default function ToneConsistencyExerciseScreen({
           setCurrentRep(nextRep);
           finishingRef.current = false;
           setElapsedSeconds(0);
-          setListenElapsedSeconds(0);
 
           setLiveTone({
             pitch: 0,
@@ -846,7 +813,6 @@ export default function ToneConsistencyExerciseScreen({
     });
 
     setElapsedSeconds(0);
-    setListenElapsedSeconds(0);
     setCountdown(EXERCISE_COUNTDOWN_SECONDS);
     setExercisePhase('countdown');
 
@@ -962,7 +928,6 @@ export default function ToneConsistencyExerciseScreen({
     setResult(null);
     setErrorMessage('');
     setElapsedSeconds(0);
-    setListenElapsedSeconds(0);
     setCountdown(EXERCISE_COUNTDOWN_SECONDS);
 
     setLiveTone({
@@ -1049,7 +1014,6 @@ export default function ToneConsistencyExerciseScreen({
       setResult(null);
       setErrorMessage('');
       setElapsedSeconds(0);
-      setListenElapsedSeconds(0);
       setCountdown(EXERCISE_COUNTDOWN_SECONDS);
 
       setLiveTone({
@@ -1158,13 +1122,6 @@ export default function ToneConsistencyExerciseScreen({
       });
     };
   }, [clearTimers]);
-
-  const listenProgress =
-    clamp(
-      listenElapsedSeconds / EXERCISE_REFERENCE_NOTE_DURATION_SECONDS,
-      0,
-      1,
-    ) * 100;
 
   const recordingProgress =
     params.intervalSec > 0

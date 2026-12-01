@@ -1,44 +1,39 @@
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from 'react';
 import { BackHandler, ScrollView, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+  ExerciseNoAudioModal,
+  ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import { AgilitySequenceGuide } from '@/components/SharedAgilityComponent';
 import {
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_MAX_RECORDING_SECONDS
+  EXERCISE_COUNTDOWN_SECONDS,
+  EXERCISE_MAX_RECORDING_SECONDS
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    RAPID_NOTE_TRANSITION_PARAMS,
-    type Tier,
+  RAPID_NOTE_TRANSITION_PARAMS
 } from '@/constants/params';
 import {
-    useAudioRecorder,
-    type LiveAudioFrame,
+  useAudioRecorder,
+  type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseRecordingScreen,
-    ExerciseResultsScreen,
+  ExerciseCountdownScreen,
+  ExerciseListeningScreen,
+  ExercisePreparingScreen,
+  ExerciseProcessingScreen,
+  ExerciseRecordingScreen,
+  ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateRapidNoteTransitionParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -47,21 +42,24 @@ import { measureRapidNoteTransition } from '@/services/measurement/agility/rapid
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreRapidNoteTransition } from '@/services/scoring/agility/rapidNoteTransitionExercise';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
-import { average, clampFinite } from '@/utils/utils';
+import type {
+  ExerciseTierProps,
+  StandardExercisePhase,
+} from '@/types/exercises';
 import {
-    AGILITY_NOTE_START_DELAY_MS,
-    disposeNotePlayer,
-    getActiveSequenceNoteIndex,
-    playNoteSequence,
-    type NoteToPlay,
+  AGILITY_NOTE_START_DELAY_MS,
+  disposeNotePlayer,
+  getActiveSequenceNoteIndex,
+  playNoteSequence,
+  type NoteToPlay,
 } from '@/utils/music/notePlayer';
 import {
-    createMusicalNote,
-    frequencyToMidi,
-    isValidVocalRange,
-    type VocalRange,
+  createMusicalNote,
+  frequencyToMidi,
+  isValidVocalRange,
+  type VocalRange,
 } from '@/utils/music/notes';
+import { average, clampFinite, hasSufficientRecordedSignal } from '@/utils/utils';
 const REFERENCE_NOTE_GAP_SECONDS = 0.08;
 type Phase = StandardExercisePhase;
 
@@ -83,7 +81,6 @@ type AttemptResult = {
   sequenceScore: number;
   speedScore: number;
   passed: boolean;
-  analysisFailed: boolean;
   transitionCount: number;
   transitionsPerSecond: number;
   averageTransitionTimeMs: number;
@@ -126,24 +123,9 @@ function generateExerciseSequence(
     names: musicalNotes.map(note => note.name),
   };
 }
-function createFailedAttempt(repetition: number): AttemptResult {
-  return {
-    repetition,
-    overall: 0,
-    pitchScore: 0,
-    sequenceScore: 0,
-    speedScore: 0,
-    passed: false,
-    analysisFailed: true,
-    transitionCount: 0,
-    transitionsPerSecond: 0,
-    averageTransitionTimeMs: 0,
-  };
-}
 function buildExerciseResult(
   attempts: AttemptResult[],
   accuracyThreshold: number,
-  forceFail = false,
 ): ExerciseResult {
   const overall = Math.round(
     average(attempts.map(attempt => attempt.overall)),
@@ -167,7 +149,6 @@ function buildExerciseResult(
     attempts.map(attempt => attempt.averageTransitionTimeMs),
   );
   const passed =
-    !forceFail &&
     overall >= accuracyThreshold &&
     pitchScore >= 60 &&
     sequenceScore >= 60;
@@ -314,11 +295,8 @@ export default function RapidNoteTransitionExerciseScreen({
       minSpeed,
       Math.min(baseParams.maxSpeed, adaptiveParams.maxSpeed),
     );
-    // Select a target speed within the current adaptive speed range.
     const targetSpeed =
       minSpeed + Math.random() * (maxSpeed - minSpeed);
-    // The note duration plus the playback gap must equal
-    // exactly one note-to-note interval.
     const noteDurationSec = Math.max(
       0.05,
       1 / targetSpeed - REFERENCE_NOTE_GAP_SECONDS,
@@ -516,12 +494,14 @@ export default function RapidNoteTransitionExerciseScreen({
           sampleRate,
           exerciseConfig.sequence.frequencies,
         );
-        if (
-          measurement.detectedPitches.length < 2 ||
-          measurement.detectedNotes.length < 2 ||
-          measurement.transitionCount < 1
-        ) {
-          throw new Error('Not enough clear note transitions were detected.');
+        if (measurement.detectedNotes.length === 0) {
+          playingSequenceRef.current = false;
+          resetLiveState();
+          setErrorMessage(
+            'We could not detect clear sung notes. Try again with a steady voice closer to the microphone.',
+          );
+          setPhase('listening');
+          return;
         }
         const scored = scoreRapidNoteTransition(
           measurement,
@@ -535,13 +515,19 @@ export default function RapidNoteTransitionExerciseScreen({
           sequenceScore: clampFinite(scored.sequenceScore),
           speedScore: clampFinite(scored.speedScore),
           passed: scored.passed,
-          analysisFailed: false,
           transitionCount: measurement.transitionCount,
           transitionsPerSecond: measurement.transitionsPerSecond,
           averageTransitionTimeMs: measurement.averageTransitionTimeMs,
         };
-      } catch {
-        attempt = createFailedAttempt(currentRep);
+      } catch (error) {
+        console.error('Rapid note transition analysis failed:', error);
+        playingSequenceRef.current = false;
+        resetLiveState();
+        setErrorMessage(
+          'We could not analyze that recording. Please try the repetition again.',
+        );
+        setPhase('listening');
+        return;
       }
       const updatedAttempts = [...attemptResultsRef.current, attempt];
       attemptResultsRef.current = updatedAttempts;
@@ -557,13 +543,9 @@ export default function RapidNoteTransitionExerciseScreen({
         setPhase('listening');
         return;
       }
-      const hasFailedAttempt = updatedAttempts.some(
-        item => item.analysisFailed,
-      );
       const finalResult = buildExerciseResult(
         updatedAttempts,
         exerciseConfig.accuracyThreshold,
-        hasFailedAttempt,
       );
       setResult(finalResult);
       try {

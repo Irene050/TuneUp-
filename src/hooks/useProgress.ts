@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from './useAuth';
 
-import type {
-  ComponentProgressSummary,
-  ExerciseRecord,
+import {
+  countPracticeDays,
+  type ComponentProgressSummary,
+  type ExerciseRecord,
 } from '@/services/progress/progressModule';
 
 import {
@@ -70,19 +71,7 @@ export function useProgress() {
 
   const totalExercisesCompleted = exerciseRecords.length;
 
-  const practiceDays = new Set(
-    exerciseRecords
-      .filter((record) => Number.isFinite(record.timestamp))
-      .map((record) => {
-        const date = new Date(record.timestamp);
-
-        return [
-          date.getFullYear(),
-          String(date.getMonth() + 1).padStart(2, '0'),
-          String(date.getDate()).padStart(2, '0'),
-        ].join('-');
-      })
-  ).size;
+  const practiceDays = countPracticeDays(exerciseRecords);
 
   return {
     summaries,

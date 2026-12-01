@@ -15,12 +15,6 @@ export function computeSpectralCentroid(
 
 export type VowelBand = 'ah' | 'ee' | 'oh';
 
-const VOWEL_FREQUENCY_RANGES: Record<VowelBand, [number, number]> = {
-  ah: [700, 1200],
-  ee: [2200, 3200],
-  oh: [500, 900],
-};
-
 export function calcCentroidStdSmoothness(centroidArray: number[]): number {
   if (centroidArray.length === 0) return 0;
   const mean = centroidArray.reduce((a, b) => a + b, 0) / centroidArray.length;

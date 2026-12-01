@@ -38,18 +38,24 @@ import { saveAssessment } from '@/services/assessment/assessmentRepository';
 import {
   type NoteToPlay,
   playNoteSequence,
+  stopNotePlayback,
 } from '@/utils/music/notePlayer';
 import {
   frequencyToNoteName,
 } from '@/utils/music/notes';
 import { classifyVoice } from '@/utils/music/voiceClassification';
+import { getLiveVoiceDetection } from '@/utils/utils';
 
 import { COLORS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 
+import AssessmentExerciseRecommendations, {
+  createRecommendationAreas,
+} from '@/components/AssessmentExerciseRecommendations';
 import {
   ExerciseQuitModal,
 } from '@/components/ExerciseModals';
+import LiveVoiceDetectionVisualizer from '@/components/SharedBreathControlComponent';
 
 const AGILITY_PITCH_TOLERANCE = 0.07;
 const AGILITY_CONFIRMATION_FRAMES = 3;
@@ -161,19 +167,19 @@ function getStepTitle(step: AssessmentStep): string {
 function getStepInstruction(step: AssessmentStep): string {
   switch (step) {
     case 'lowHum':
-      return 'Sing the lowest note that feels comfortable. Do not strain your voice. Hold the same note steadily for the recording.';
+      return "Hum your lowest comfortable note. Don't strain.";
     case 'highHum':
-      return 'Sing the highest note that feels comfortable. Do not strain your voice. Hold the same note steadily for the recording.';
+      return "Hum your highest comfortable note. Don't strain.";
     case 'breathControl':
-      return 'Take a comfortable breath, then release the air steadily through an “sss” sound. Keep the airflow as even as possible throughout the recording. Do not force your breath.';
+      return "Take a comfortable breath, then make a steady “sss” sound. Don't force it.";
     case 'pitch':
-      return 'Listen to the note, then sing it back and try to hold the pitch steady.';
+      return 'Listen, sing the note back, and hold it steady.';
     case 'tone':
-      return 'Listen to the note, then sing "ah" on that pitch and hold it as smoothly and steadily as you can.';
+      return 'Listen, sing “ah” on the note, and hold it steadily.';
     case 'volume':
-      return 'Listen to the note, then sing it starting softly, growing louder, then softer again.';
+      return 'Listen, then sing softly, louder, then softly again.';
     case 'agility':
-      return 'Listen to the short run of notes, then sing it back as clearly and quickly as you can.';
+      return 'Listen, then sing the note run smoothly and quickly.';
     default:
       return '';
   }
@@ -237,6 +243,9 @@ export default function AssessmentScreen() {
   const [result, setResult] = useState<AssessmentResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveAudioFrame, setLiveAudioFrame] = useState<LiveAudioFrame | null>(null);
+  const breathVoiceDetection = liveAudioFrame
+    ? getLiveVoiceDetection(liveAudioFrame.volume)
+    : { detected: false, level: 0 };
   const [sections, setSections] = useState<
     Partial<Record<AssessmentStep, RecordedSection>>
   >({});
@@ -747,6 +756,9 @@ export default function AssessmentScreen() {
       return;
     }
 
+    playbackGenerationRef.current += 1;
+    stopNotePlayback();
+    setIsPlayingNote(false);
     setShowQuitModal(true);
   }, [isQuitting]);
 
@@ -756,6 +768,7 @@ export default function AssessmentScreen() {
     }
     quittingRef.current = true;
     playbackGenerationRef.current += 1;
+    stopNotePlayback();
 
     setIsQuitting(true);
     setShowQuitModal(false);
@@ -989,6 +1002,7 @@ export default function AssessmentScreen() {
   }, [phase, processAssessment]);
 
   const resetAssessment = useCallback(() => {
+    stopNotePlayback();
     clearRecordingTimer();
 
     recordingStepRef.current = null;
@@ -1019,21 +1033,6 @@ export default function AssessmentScreen() {
     setPhase('instructions');
   }, [clearRecordingTimer]);
 
-  const openBackgroundRoute = useCallback(
-    (tab: 'index' | 'exercises') => {
-      if (backgroundNavigationRef.current) {
-        return;
-      }
-
-      backgroundNavigationRef.current = true;
-      router.push({
-        pathname: '/dashboard',
-        params: { tab },
-      });
-    },
-    [],
-  );
-
     const continueAssessment = useCallback(() => {
     if (isQuitting || quittingRef.current) {
       return;
@@ -1045,7 +1044,7 @@ export default function AssessmentScreen() {
   const quitModal = (
     <ExerciseQuitModal
       visible={showQuitModal}
-      message="Your assessment progress may be lost if you leave now. Are you sure you want to quit?"
+      message="Your progress won't be saved. Quit?"
       isQuitting={isQuitting}
       onContinue={continueAssessment}
       onQuit={() => void confirmQuitAssessment()}
@@ -1070,24 +1069,7 @@ export default function AssessmentScreen() {
           style={exerciseStyles.humProcessingSpinner}
         />
 
-        <Text style={exerciseStyles.processingTitle}>Analyzing Your Hums...</Text>
-
-        <Text style={exerciseStyles.processingText}>
-          We're listening to your recorded notes to determine your
-          comfortable vocal range.
-        </Text>
-
-        <View style={exerciseStyles.humProcessingCard}>
-          <Ionicons name="checkmark-circle" size={22} color={COLORS.brown} />
-          <Text style={exerciseStyles.timeText}>
-            Humming recordings captured
-          </Text>
-        </View>
-
-        <Text style={exerciseStyles.humProcessingHint}>
-          This may take a moment. Please wait while we prepare your next
-          exercise.
-        </Text>
+        <Text style={exerciseStyles.processingTitle}>Preparing your range...</Text>
       </View>
     );
   }
@@ -1097,14 +1079,8 @@ export default function AssessmentScreen() {
     const isAgilityComplete = completedStep === 'agility';
 
     const completionTitle = isVocalRangeComplete
-      ? 'Vocal Range Detected!'
-      : `${getStepTitle(completedStep)} Assessment Finished!`;
-
-    const completionDescription = isVocalRangeComplete
-      ? "Next, we'll assess your breath control."
-      : isAgilityComplete
-        ? 'Your agility recording is complete. You have finished all five vocal fundamentals!'
-        : `Your ${getStepTitle(completedStep).toLowerCase()} recording has been captured. Get ready for the next assessment step.`;
+      ? 'Vocal range found'
+      : `${getStepTitle(completedStep)} complete`;
 
     return (
       <View style={exerciseStyles.centerScreen}>
@@ -1115,10 +1091,6 @@ export default function AssessmentScreen() {
         </View>
 
         <Text style={exerciseStyles.completionTitle}>{completionTitle}</Text>
-
-        <Text style={exerciseStyles.completionDescription}>
-          {completionDescription}
-        </Text>
 
         {isVocalRangeComplete && vocalRange && (
           <View style={exerciseStyles.completionRangeCard}>
@@ -1135,25 +1107,6 @@ export default function AssessmentScreen() {
                 </Text>
               </View>
 
-              <Text style={exerciseStyles.completionRangeLabel}>
-                Your Comfortable Vocal Range
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {isAgilityComplete && (
-          <View style={exerciseStyles.completionRangeCard}>
-            <View style={exerciseStyles.completionRangeTextContainer}>
-              <Text style={exerciseStyles.completionRangeLabel}>
-                Assessment Components Completed
-              </Text>
-
-              <Text style={exerciseStyles.completionRangeNotes}>5 of 5</Text>
-
-              <Text style={exerciseStyles.completionRangeHz}>
-                Breath Control · Pitch · Tone · Volume · Agility
-              </Text>
             </View>
           </View>
         )}
@@ -1214,10 +1167,6 @@ export default function AssessmentScreen() {
         >
           <Text style={exerciseStyles.title}>Your Vocal Assessment</Text>
 
-        <Text style={exerciseStyles.resultsSubtitle_Assessment}>
-          Here's your current vocal foundation.
-        </Text>
-
         {errorMessage && (
           <View style={exerciseStyles.errorCard_Assessment}>
             <Text style={exerciseStyles.errorText_Assessment}>{errorMessage}</Text>
@@ -1270,14 +1219,19 @@ export default function AssessmentScreen() {
 
               <Text style={exerciseStyles.recommendation}>
                 {recommendation === 'needsSignificantImprovement'
-                  ? 'Needs significant improvement'
+                  ? 'Keep practicing'
                   : recommendation === 'moderateImprovement'
-                    ? 'Moderate improvement'
-                    : 'Good foundation'}
+                    ? 'Developing'
+                    : 'Strong'}
               </Text>
             </View>
           );
         })}
+
+        <AssessmentExerciseRecommendations
+          areas={createRecommendationAreas(result.scores)}
+          compact
+        />
 
         <Pressable style={exerciseStyles.primaryButton_Assessment} onPress={resetAssessment}>
           <Text style={exerciseStyles.startButtonText}>Retake Assessment</Text>
@@ -1345,6 +1299,8 @@ export default function AssessmentScreen() {
           style={exerciseStyles.primaryButton_Assessment}
           disabled={isQuitting}
           onPress={() => {
+            playbackGenerationRef.current += 1;
+            stopNotePlayback();
             quittingRef.current = false;
             startingSectionRef.current = false;
             stoppingRef.current = false;
@@ -1401,7 +1357,6 @@ export default function AssessmentScreen() {
         : null;
 
   const canRecord = !needsReferenceNote || hasPlayedNote;
-  const isRangeRecording = phase === 'lowHum' || phase === 'highHum';
 
   return (
     <>
@@ -1484,7 +1439,7 @@ export default function AssessmentScreen() {
 
             {!hasPlayedNote && (
               <Text style={exerciseStyles.noteHelperText}>
-                Listen to the note before recording.
+                Listen first.
               </Text>
             )}
           </View>
@@ -1502,21 +1457,10 @@ export default function AssessmentScreen() {
             <Text style={exerciseStyles.liveTitle}>{getLiveTitle(phase)}</Text>
 
             {phase === 'breathControl' && (
-              <>
-                <Text style={exerciseStyles.metricCaption}>Current sound level</Text>
-
-                <Text style={exerciseStyles.heroMetric}>
-                  {liveAudioFrame && Number.isFinite(liveAudioFrame.volume)
-                    ? `${liveAudioFrame.volume.toFixed(1)} dBFS`
-                    : '--'}
-                </Text>
-
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  Keep your “sss” sound as steady as possible. This is a
-                  relative audio-level indicator, not a direct airflow
-                  measurement.
-                </Text>
-              </>
+              <LiveVoiceDetectionVisualizer
+                detected={breathVoiceDetection.detected}
+                level={breathVoiceDetection.level}
+              />
             )}
 
             {phase === 'pitch' && (
@@ -1535,31 +1479,21 @@ export default function AssessmentScreen() {
                     : '--'}
                 </Text>
 
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  {liveAudioFrame && liveAudioFrame.pitch > 0
-                    ? `${liveAudioFrame.pitch.toFixed(1)} Hz`
-                    : 'Sing the target note steadily.'}
-                </Text>
+                {liveAudioFrame && liveAudioFrame.pitch > 0 && (
+                  <Text style={exerciseStyles.metricHint_Assessment}>
+                    {liveAudioFrame.pitch.toFixed(1)} Hz
+                  </Text>
+                )}
               </>
             )}
 
             {phase === 'tone' && (
               <>
-                <Text style={exerciseStyles.metricCaption}>Vowel exercise</Text>
-                <Text style={exerciseStyles.heroMetric}>“AH”</Text>
-
-                <View style={exerciseStyles.metricDivider} />
-
-                <Text style={exerciseStyles.metricCaption}>Detected frequency</Text>
+                <Text style={exerciseStyles.metricCaption}>Pitch</Text>
                 <Text style={exerciseStyles.heroMetric}>
                   {liveAudioFrame && liveAudioFrame.pitch > 0
                     ? `${liveAudioFrame.pitch.toFixed(1)} Hz`
                     : '--'}
-                </Text>
-
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  Hold the vowel smoothly. The displayed frequency is your
-                  detected pitch, not the spectral centroid.
                 </Text>
               </>
             )}
@@ -1567,7 +1501,7 @@ export default function AssessmentScreen() {
             {phase === 'volume' && (
               <>
                 <Text style={exerciseStyles.metricCaption}>
-                  Current relative sound level
+                  Sound level
                 </Text>
 
                 <Text style={exerciseStyles.heroMetric}>
@@ -1597,10 +1531,6 @@ export default function AssessmentScreen() {
                   </View>
                 </View>
 
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  Follow the soft–loud–soft pattern. Your recording level
-                  depends on microphone distance and device settings.
-                </Text>
               </>
             )}
 
@@ -1614,7 +1544,7 @@ export default function AssessmentScreen() {
                 <View style={exerciseStyles.metricDivider} />
 
                 <Text style={exerciseStyles.metricCaption}>
-                  Currently detected note
+                  Detected note
                 </Text>
                 <Text style={exerciseStyles.heroMetric}>
                   {liveAudioFrame && liveAudioFrame.pitch > 0
@@ -1627,11 +1557,6 @@ export default function AssessmentScreen() {
                   {targetNotes?.agilityRun.length ?? 7}
                 </Text>
 
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  Sing each note in order, clearly and without unnecessary
-                  pauses. Recording stops when the complete sequence is
-                  detected.
-                </Text>
               </>
             )}
 
@@ -1644,11 +1569,11 @@ export default function AssessmentScreen() {
                     : '--'}
                 </Text>
 
-                <Text style={exerciseStyles.metricHint_Assessment}>
-                  {liveAudioFrame && liveAudioFrame.pitch > 0
-                    ? `${liveAudioFrame.pitch.toFixed(1)} Hz`
-                    : 'Hum one comfortable note steadily.'}
-                </Text>
+                {liveAudioFrame && liveAudioFrame.pitch > 0 && (
+                  <Text style={exerciseStyles.metricHint_Assessment}>
+                    {liveAudioFrame.pitch.toFixed(1)} Hz
+                  </Text>
+                )}
               </>
             )}
           </View>
@@ -1672,7 +1597,7 @@ export default function AssessmentScreen() {
         >
           <Ionicons
             name={isRecordingSection ? 'radio' : 'mic'}
-            size={30}
+            size={24}
             color={COLORS.white}
           />
 
@@ -1703,13 +1628,6 @@ export default function AssessmentScreen() {
           </View>
         )}
 
-        <Text style={exerciseStyles.helperText}>
-          {isRangeRecording
-            ? 'For the most accurate range, keep the same note steady until the timer reaches zero.'
-            : phase === 'agility'
-              ? 'Recording stops after the full note sequence is detected, or when the timer reaches zero.'
-              : 'Recording will automatically stop when the timer reaches zero.'}
-        </Text>
       </ScrollView>
     </>
   );

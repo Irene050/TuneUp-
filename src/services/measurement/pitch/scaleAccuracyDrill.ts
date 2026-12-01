@@ -42,7 +42,7 @@ export function measureScaleAccuracyDrill(
         30,
         sampleRate
       );
-    } catch (error) {
+    } catch {
       detectedFreqs.push(0);
       continue;
     }
@@ -59,7 +59,7 @@ export function measureScaleAccuracyDrill(
         frames,
         minClarity
       );
-    } catch (error) {
+    } catch {
       detectedFreqs.push(0);
       continue;
     }
@@ -113,7 +113,7 @@ export function measureScaleAccuracyDrill(
       calcTransitionSmoothness(
         detectedFreqs
       );
-  } catch (error) {
+  } catch {
     transitionSmoothness =
       detectedFreqs.length <= 1 ? 100 : 0;
   }

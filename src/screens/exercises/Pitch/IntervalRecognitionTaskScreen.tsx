@@ -5,44 +5,42 @@ import { Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-nat
 
 import { ExerciseNoAudioModal, ExerciseQuitModal } from '@/components/ExerciseModals';
 import {
-    LivePitchIndicator as ExerciseLivePitchIndicator,
-    RecordingNoteSequence,
+LivePitchIndicator as ExerciseLivePitchIndicator,
+RecordingNoteSequence,
 } from '@/components/SharedPitchComponent';
 import { COLORS, EXERCISE_COUNTDOWN_SECONDS, EXERCISE_RECORDING_BUFFER_SECONDS, PITCH_GUIDE_MAX_CENTS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import { INTERVAL_RECOGNITION_PARAMS, type IntervalRecognitionParams, type Tier } from '@/constants/params';
 import { useAudioRecorder, type LiveAudioFrame } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseRepetitionBreakdown,
-    MetricCard,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseRepetitionBreakdown,
+MetricCard,
 } from '@/screens/exercises/ExerciseScreen';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
 import { measureIntervalRecognition } from '@/services/measurement/pitch/intervalRecognitionTask';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchComponentProgress, fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreIntervalRecognitionTask, type IntervalRecognitionScoreResult } from '@/services/scoring/pitch/intervalRecognitionTask';
-import { sleep } from '@/utils/utils';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+StandardExercisePhase,
+} from '@/types/exercises';
 import { calcLiveStability, calcPitchAccuracy } from '@/utils/dsp/pitch';
-import { clamp } from '@/utils/utils';
 import { playNoteSequence } from '@/utils/music/notePlayer';
 import {
-    createMusicalNote,
-    frequencyToNoteName,
-    getPitchDifferenceCents,
-    getRandomIntervalNotes,
-    type VocalRange,
+createMusicalNote,
+frequencyToNoteName,
+getPitchDifferenceCents,
+getRandomIntervalNotes,
+type VocalRange,
 } from '@/utils/music/notes';
+import { clamp, hasSufficientRecordedSignal, sleep } from '@/utils/utils';
 
 const MIN_RESPONSE_TIME_PER_REPETITION_SECONDS = 1.8;
 const PRE_RECORDING_DELAY_MS = 1500;
@@ -159,9 +157,6 @@ export default function IntervalRecognitionTaskScreen({
 
   const [activeReferenceNoteIndex, setActiveReferenceNoteIndex] =
     useState<number | null>(null);
-
-  const [interval, setIntervalValue] =
-    useState<IntervalDefinition>(INTERVALS[2]);
 
   const [liveAudioFrame, setLiveAudioFrame] =
     useState<LiveAudioFrame | null>(null);
@@ -849,7 +844,6 @@ export default function IntervalRecognitionTaskScreen({
 
       setRootNote(generated.rootNote);
       setTargetNote(generated.targetNote);
-      setIntervalValue(generated.interval);
 
       setResult(null);
       setErrorMessage(null);

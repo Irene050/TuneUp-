@@ -669,7 +669,7 @@ export default function ProgressScreen() {
           <Text style={exerciseStyles.sectionTitle_Progress}>Singing Assessment</Text>
 
           <Text style={exerciseStyles.sectionSubtitle}>
-            Your latest singing performance and pitch measurements.
+            Your latest singing performance and component scores.
           </Text>
         </View>
 
@@ -737,52 +737,44 @@ export default function ProgressScreen() {
             </View>
 
             <View style={exerciseStyles.assessmentScoresCard}>
-              {[
-                {
-                  label: 'Pitch Accuracy',
-                  score: latestSingingAssessment.pitchAccuracy,
-                },
-                {
-                  label: 'Pitch Stability',
-                  score: latestSingingAssessment.pitchStability,
-                },
-                {
-                  label: 'Vocal Consistency',
-                  score: latestSingingAssessment.vocalConsistency,
-                },
-              ].map((metric, index, metrics) => {
-                const score = clampPercentage(metric.score);
+              {latestSingingAssessment.scores.map(
+                (metric, index, metrics) => {
+                  const score = clampPercentage(metric.scorePct);
+                  const component = components.find(
+                    item => item.id === metric.componentId,
+                  );
 
-                return (
-                  <View
-                    key={metric.label}
-                    style={[
-                      exerciseStyles.assessmentScoreItem,
-                      index === metrics.length - 1 &&
-                        exerciseStyles.metricRowLast,
-                    ]}
-                  >
-                    <View style={exerciseStyles.componentHeader}>
-                      <Text style={exerciseStyles.componentName}>
-                        {metric.label}
-                      </Text>
+                  return (
+                    <View
+                      key={metric.componentId}
+                      style={[
+                        exerciseStyles.assessmentScoreItem,
+                        index === metrics.length - 1 &&
+                          exerciseStyles.metricRowLast,
+                      ]}
+                    >
+                      <View style={exerciseStyles.componentHeader}>
+                        <Text style={exerciseStyles.componentName}>
+                          {component?.name ?? metric.componentId}
+                        </Text>
 
-                      <Text style={exerciseStyles.componentScore}>
-                        {score}%
-                      </Text>
+                        <Text style={exerciseStyles.componentScore}>
+                          {score}%
+                        </Text>
+                      </View>
+
+                      <View style={exerciseStyles.progressBackground_Progress}>
+                        <View
+                          style={[
+                            exerciseStyles.progressFill_Assessment,
+                            { width: `${score}%` },
+                          ]}
+                        />
+                      </View>
                     </View>
-
-                    <View style={exerciseStyles.progressBackground_Progress}>
-                      <View
-                        style={[
-                          exerciseStyles.progressFill_Assessment,
-                          { width: `${score}%` },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                );
-              })}
+                  );
+                },
+              )}
             </View>
           </>
         ) : (
@@ -801,8 +793,8 @@ export default function ProgressScreen() {
 
             <Text style={exerciseStyles.emptyText}>
               Complete the Mary Had a Little Lamb singing assessment
-              to see your score, pitch accuracy, pitch stability,
-              and vocal consistency here.
+              to see your Breath Control, Pitch, Tone, Volume, and
+              Agility scores here.
             </Text>
           </View>
         )}

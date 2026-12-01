@@ -8,12 +8,8 @@ import { COLORS, EXERCISE_COUNTDOWN_SECONDS, EXERCISE_FINAL_RESULT_DELAY_MS } fr
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import type { SteadyAirflowParams, Tier } from '@/constants/params';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  RecordingExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, { ExerciseCountdownScreen, ExercisePreparingScreen, ExerciseProcessingScreen, ExerciseResultsScreen } from '@/screens/exercises/ExerciseScreen';
 import { generateSteadyAirflowParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -22,8 +18,11 @@ import { measureSteadyAirflow, type SteadyAirflowMeasurement } from '@/services/
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchComponentProgress, fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreSteadyAirflow, type SteadyAirflowScoreResult } from '@/services/scoring/breathControl/steadyAirflowMaintenance';
-import { getLiveVoiceDetection, hasSufficientRecordedSignal } from '@/utils/utils';
-import { average } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+RecordingExercisePhase,
+} from '@/types/exercises';
+import { average, getLiveVoiceDetection, hasSufficientRecordedSignal } from '@/utils/utils';
 
 import LiveVoiceDetectionVisualizer from '../../../components/SharedBreathControlComponent';
 

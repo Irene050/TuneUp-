@@ -122,6 +122,30 @@ export function clampPercentage(value: number): number {
   return Math.round(clampFinite(value));
 }
 
+export function isValidScore(score: number): boolean {
+  return Number.isFinite(score) && score >= 0 && score <= 100;
+}
+
+export function isPositiveFiniteNumber(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+export function compareTimestamps(
+  left: { timestamp?: number | string | null },
+  right: { timestamp?: number | string | null },
+): number {
+  return Number(left.timestamp ?? 0) - Number(right.timestamp ?? 0);
+}
+
+export function appendBoundedValue<T>(
+  values: T[],
+  value: T,
+  maxLength: number,
+): T[] {
+  const next = [...values, value];
+  return next.length > maxLength ? next.slice(-maxLength) : next;
+}
+
 export function average(values: number[]): number {
   if (values.length === 0) {
     return 0;

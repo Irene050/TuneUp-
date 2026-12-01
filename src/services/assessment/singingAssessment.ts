@@ -1,12 +1,19 @@
-import { sleep } from '@/utils/utils';
+import type { ComponentScore } from '@/services/assessment/assessmentModule';
 import { analyzePitchFrame } from '@/utils/dsp/pitch';
 import { calcRMS, rmsToDb } from '@/utils/dsp/rms';
-import { average, clampFinite, median } from '@/utils/utils';
 import { frequencyToMidi } from '@/utils/music/notes';
+import { average, clampFinite, median, sleep } from '@/utils/utils';
 
 export const SINGING_ASSESSMENT_BPM = 100;
 export const SINGING_ASSESSMENT_SAMPLE_RATE = 44100;
 export const SINGING_ASSESSMENT_BUFFER_SIZE = 2048;
+export const SINGING_ASSESSMENT_SCORE_WEIGHTS = {
+  pitchAgilityBlend: 0.5,
+  pitchAccuracy: 0.4,
+  pitchStability: 0.25,
+  vocalConsistency: 0.2,
+  breathControl: 0.15,
+} as const;
 
 export const MARY_MELODY = [
   { lyric: 'Ma-', midi: 64, beats: 1 },
@@ -39,9 +46,12 @@ export const MARY_MELODY = [
 
 export type SingingAssessmentResult = {
   overallScore: number;
+  scores: ComponentScore[];
+  breathControl: number;
   pitchAccuracy: number;
   pitchStability: number;
   vocalConsistency: number;
+  agility: number;
   voicedFrameCount: number;
   detectedNoteCount: number;
   durationSeconds: number;
@@ -91,6 +101,9 @@ const MAX_START_OFFSET_SECONDS = 2;
 const START_OFFSET_STEP_SECONDS = 0.05;
 const CENTS_FOR_ZERO_ACCURACY = 100;
 const MIN_FRAMES_PER_REFERENCE_NOTE = 2;
+const TRANSITION_PITCH_TOLERANCE_SEMITONES = 0.75;
+const TRANSITION_PREVIOUS_NOTE_WINDOW_SECONDS = 0.15;
+const TRANSITION_LOOKAHEAD_SECONDS = 0.3;
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
@@ -194,11 +207,39 @@ function getExpectedMelodyDuration(): number {
 function segmentNotes(frames: PitchFrame[]): NoteEvent[] {
   const events: NoteEvent[] = [];
   let current: PitchFrame[] = [];
+  let sortedMidiValues: number[] = [];
+
+  const getCurrentMedian = (): number => {
+    const middle = Math.floor(sortedMidiValues.length / 2);
+
+    return sortedMidiValues.length % 2 === 0
+      ? (sortedMidiValues[middle - 1] +
+          sortedMidiValues[middle]) /
+          2
+      : sortedMidiValues[middle];
+  };
+
+  const insertMidiInOrder = (midi: number): void => {
+    let low = 0;
+    let high = sortedMidiValues.length;
+
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+
+      if (sortedMidiValues[middle] < midi) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+
+    sortedMidiValues.splice(low, 0, midi);
+  };
 
   const flush = () => {
     if (current.length >= MIN_EVENT_FRAMES) {
       events.push({
-        midi: median(current.map((frame) => frame.midi)),
+        midi: getCurrentMedian(),
         frames: [...current],
         startTime: current[0].timestamp,
         endTime: current[current.length - 1].timestamp,
@@ -206,16 +247,18 @@ function segmentNotes(frames: PitchFrame[]): NoteEvent[] {
     }
 
     current = [];
+    sortedMidiValues = [];
   };
 
   for (const frame of frames) {
     if (!current.length) {
       current.push(frame);
+      sortedMidiValues.push(frame.midi);
       continue;
     }
 
     const previous = current[current.length - 1];
-    const center = median(current.map((item) => item.midi));
+    const center = getCurrentMedian();
 
     const timeGap = frame.timestamp - previous.timestamp;
     const pitchChange = Math.abs(frame.midi - center);
@@ -228,6 +271,7 @@ function segmentNotes(frames: PitchFrame[]): NoteEvent[] {
     }
 
     current.push(frame);
+    insertMidiInOrder(frame.midi);
   }
 
   flush();
@@ -243,48 +287,52 @@ function centsToAccuracy(errorCents: number): number {
   );
 }
 
-function getFramesForReferenceNote(
-  frames: PitchFrame[],
-  note: ReferenceNote,
-  startOffset: number,
-): PitchFrame[] {
-  const duration = note.endTime - note.startTime;
-
-  const usableStart =
-    note.startTime + duration * NOTE_EDGE_IGNORE_RATIO + startOffset;
-
-  const usableEnd =
-    note.endTime - duration * NOTE_EDGE_IGNORE_RATIO + startOffset;
-
-  return frames.filter(
-    (frame) =>
-      frame.timestamp >= usableStart &&
-      frame.timestamp < usableEnd,
-  );
-}
-
 function evaluateReferenceNotes(
   frames: PitchFrame[],
   startOffset: number,
 ): NoteEvaluation[] {
-  return REFERENCE_TIMELINE.map((referenceNote) => {
-    const noteFrames = getFramesForReferenceNote(
-      frames,
-      referenceNote,
-      startOffset,
-    );
+  const evaluations: NoteEvaluation[] = [];
+  let frameIndex = 0;
 
-    if (noteFrames.length < MIN_FRAMES_PER_REFERENCE_NOTE) {
-      return {
+  for (const referenceNote of REFERENCE_TIMELINE) {
+    const duration = referenceNote.endTime - referenceNote.startTime;
+    const usableStart =
+      referenceNote.startTime +
+      duration * NOTE_EDGE_IGNORE_RATIO +
+      startOffset;
+    const usableEnd =
+      referenceNote.endTime -
+      duration * NOTE_EDGE_IGNORE_RATIO +
+      startOffset;
+    const noteMidis: number[] = [];
+
+    while (
+      frameIndex < frames.length &&
+      frames[frameIndex].timestamp < usableStart
+    ) {
+      frameIndex += 1;
+    }
+
+    while (
+      frameIndex < frames.length &&
+      frames[frameIndex].timestamp < usableEnd
+    ) {
+      noteMidis.push(frames[frameIndex].midi);
+      frameIndex += 1;
+    }
+
+    if (noteMidis.length < MIN_FRAMES_PER_REFERENCE_NOTE) {
+      evaluations.push({
         expectedMidi: referenceNote.midi,
         detectedMidi: null,
         accuracy: 0,
-        frameCount: noteFrames.length,
-      };
+        frameCount: noteMidis.length,
+      });
+      continue;
     }
 
     const detectedMidi = median(
-      noteFrames.map((frame) => frame.midi),
+      noteMidis,
     );
 
     const errorCents = centsDistance(
@@ -292,13 +340,15 @@ function evaluateReferenceNotes(
       referenceNote.midi,
     );
 
-    return {
+    evaluations.push({
       expectedMidi: referenceNote.midi,
       detectedMidi,
       accuracy: centsToAccuracy(errorCents),
-      frameCount: noteFrames.length,
-    };
-  });
+      frameCount: noteMidis.length,
+    });
+  }
+
+  return evaluations;
 }
 
 function findBestMelodyAlignment(
@@ -362,6 +412,110 @@ function calculateMelodyAccuracy(
   return round1(clampFinite(scoreEvaluations(evaluations)));
 }
 
+function calculateBreathControl(
+  evaluations: NoteEvaluation[],
+  sampleRate: number,
+): number {
+  const hopSeconds =
+    Math.floor(SINGING_ASSESSMENT_BUFFER_SIZE / 2) / sampleRate;
+
+  const noteDurationScores = evaluations.map((evaluation, index) => {
+    const note = REFERENCE_TIMELINE[index];
+    const duration = note.endTime - note.startTime;
+    const usableDuration =
+      duration * (1 - 2 * NOTE_EDGE_IGNORE_RATIO);
+
+    if (usableDuration <= 0) {
+      return 0;
+    }
+
+    const detectedDuration = evaluation.frameCount * hopSeconds;
+
+    return clampFinite(
+      (detectedDuration / usableDuration) * 100,
+      0,
+      100,
+    );
+  });
+
+  return round1(clampFinite(average(noteDurationScores), 0, 100));
+}
+
+function calculateAgility(
+  frames: PitchFrame[],
+  startOffset: number,
+  sampleRate: number,
+): number {
+  const hopSeconds =
+    Math.floor(SINGING_ASSESSMENT_BUFFER_SIZE / 2) / sampleRate;
+  const transitionScores: number[] = [];
+
+  for (let index = 1; index < REFERENCE_TIMELINE.length; index += 1) {
+    const previousNote = REFERENCE_TIMELINE[index - 1];
+    const nextNote = REFERENCE_TIMELINE[index];
+
+    if (previousNote.midi === nextNote.midi) {
+      continue;
+    }
+
+    const boundary = nextNote.startTime + startOffset;
+    const previousFrames = frames.filter(
+      (frame) =>
+        frame.timestamp >=
+          boundary - TRANSITION_PREVIOUS_NOTE_WINDOW_SECONDS &&
+        frame.timestamp < boundary &&
+        Math.abs(frame.midi - previousNote.midi) <=
+          TRANSITION_PITCH_TOLERANCE_SEMITONES,
+    );
+    const nextFrames = frames.filter(
+      (frame) =>
+        frame.timestamp >= boundary &&
+        frame.timestamp <= boundary + TRANSITION_LOOKAHEAD_SECONDS,
+    );
+    const firstNextNoteFrame = nextFrames.find(
+      (frame) =>
+        Math.abs(frame.midi - nextNote.midi) <=
+        TRANSITION_PITCH_TOLERANCE_SEMITONES,
+    );
+
+    if (!previousFrames.length || !firstNextNoteFrame) {
+      transitionScores.push(0);
+      continue;
+    }
+
+    const lastPreviousNoteFrame =
+      previousFrames[previousFrames.length - 1];
+    const transitionFrames = frames.filter(
+      (frame) =>
+        frame.timestamp >= lastPreviousNoteFrame.timestamp &&
+        frame.timestamp <= firstNextNoteFrame.timestamp,
+    );
+    const transitionDuration =
+      firstNextNoteFrame.timestamp - lastPreviousNoteFrame.timestamp;
+    const expectedFrameCount = Math.max(
+      1,
+      Math.round(transitionDuration / hopSeconds),
+    );
+    const continuityScore = clampFinite(
+      ((transitionFrames.length - 1) / expectedFrameCount) * 100,
+      0,
+      100,
+    );
+    const responseDelay = firstNextNoteFrame.timestamp - boundary;
+    const responseScore = clampFinite(
+      (1 - responseDelay / TRANSITION_LOOKAHEAD_SECONDS) * 100,
+      0,
+      100,
+    );
+
+    transitionScores.push(
+      responseScore * 0.75 + continuityScore * 0.25,
+    );
+  }
+
+  return round1(clampFinite(average(transitionScores), 0, 100));
+}
+
 function calculateStability(events: NoteEvent[]): number {
   const usableEvents = events.filter(
     (event) => event.frames.length >= MIN_EVENT_FRAMES,
@@ -413,9 +567,11 @@ function calculateVocalConsistency(
 }
 
 function createFeedback(
+  breathControl: number,
   pitchAccuracy: number,
   pitchStability: number,
   vocalConsistency: number,
+  agility: number,
   voicedCoverage: number,
   evaluations: NoteEvaluation[],
 ): string[] {
@@ -425,57 +581,44 @@ function createFeedback(
     (evaluation) => evaluation.detectedMidi === null,
   ).length;
 
-  if (voicedCoverage < 0.35) {
+  if (voicedCoverage < 0.35 || missingNotes > 0) {
+    const noteMessage =
+      missingNotes > 0
+        ? `${missingNotes} note${missingNotes === 1 ? ' was' : 's were'} unclear. `
+        : 'Some singing was unclear. ';
+
     feedback.push(
-      'Much of the recording did not contain clearly detected singing. Try singing the complete melody closer to the microphone in a quiet room.',
+      `${noteMessage}Sing the full melody near the microphone in a quiet room.`,
     );
   }
 
-  if (missingNotes > 0) {
+  if (pitchAccuracy < 75 || agility < 75) {
     feedback.push(
-      `${missingNotes} reference note${missingNotes === 1 ? ' was' : 's were'} not detected clearly enough to score. Make sure you sing the full melody and hold each note long enough for detection.`,
-    );
-  }
-
-  if (pitchAccuracy < 50) {
-    feedback.push(
-      'Many notes were far from the reference pitches or could not be detected. Practice one reference note at a time before singing the complete melody.',
-    );
-  } else if (pitchAccuracy < 75) {
-    feedback.push(
-      'Some notes matched the reference, but others need work. Focus on matching each note instead of sliding between pitches.',
-    );
-  } else if (pitchAccuracy < 90) {
-    feedback.push(
-      'Your detected pitches generally followed the reference melody. Keep working on the notes that are slightly sharp or flat.',
+      'Practice matching each pitch and moving smoothly to the next note.',
     );
   } else {
     feedback.push(
-      'Your detected pitches closely matched the reference melody. Continue practicing to maintain that accuracy consistently.',
+      'Pitch matching and note transitions were generally strong.',
     );
   }
 
-  if (pitchStability < 50) {
+  if (pitchStability < 75 || breathControl < 75) {
     feedback.push(
-      'Your detected pitch varied considerably within notes. Try holding each note steadily without unintended slides.',
-    );
-  } else if (pitchStability < 75) {
-    feedback.push(
-      'Work on maintaining a steady pitch while holding notes. Slow practice may help reduce unintended fluctuations.',
+      'Aim for steady notes, held through each beat.',
     );
   } else {
     feedback.push(
-      'The detected pitches were relatively steady within the evaluated notes.',
+      'Your notes were mostly steady and sustained.',
     );
   }
 
   if (vocalConsistency < 50) {
     feedback.push(
-      'The recorded microphone level varied considerably. Keep a comfortable, consistent distance from the microphone. Automatic microphone gain can also affect this measurement.',
+      'Keep a steady distance from the microphone; automatic gain can affect this reading.',
     );
   } else {
     feedback.push(
-      'The recorded microphone level was relatively consistent. This measures recording level, not vocal quality directly.',
+      'Microphone level was fairly consistent; it is not a direct measure of vocal quality.',
     );
   }
 
@@ -542,7 +685,7 @@ export async function calculateSingingAssessmentScore(
     durationSeconds,
   );
 
-  const pitchAccuracy = calculateMelodyAccuracy(
+  const melodyPitchAccuracy = calculateMelodyAccuracy(
     alignment.evaluations,
   );
 
@@ -550,26 +693,61 @@ export async function calculateSingingAssessmentScore(
 
   const vocalConsistency = calculateVocalConsistency(frames);
 
+  const breathControl = calculateBreathControl(
+    alignment.evaluations,
+    sampleRate,
+  );
+  const agility = calculateAgility(
+    frames,
+    alignment.startOffset,
+    sampleRate,
+  );
+
+  const pitchAccuracy = round1(
+    melodyPitchAccuracy *
+      (1 - SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAgilityBlend) +
+      agility * SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAgilityBlend,
+  );
+
+  const scores: ComponentScore[] = [
+    { componentId: 'breathControl', scorePct: breathControl },
+    { componentId: 'pitch', scorePct: pitchAccuracy },
+    { componentId: 'tone', scorePct: pitchStability },
+    { componentId: 'volume', scorePct: vocalConsistency },
+    { componentId: 'agility', scorePct: agility },
+  ];
+
   const overallScore = round1(
     clampFinite(
-      pitchAccuracy * 0.8 +
-      pitchStability * 0.2,
+      pitchAccuracy *
+        SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAccuracy +
+        pitchStability *
+          SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStability +
+        vocalConsistency *
+          SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistency +
+        breathControl *
+          SINGING_ASSESSMENT_SCORE_WEIGHTS.breathControl,
     ),
   );
 
   const feedback = createFeedback(
-    pitchAccuracy,
+    breathControl,
+    melodyPitchAccuracy,
     pitchStability,
     vocalConsistency,
+    agility,
     voicedCoverage,
     alignment.evaluations,
   );
 
   return {
     overallScore,
+    scores,
+    breathControl,
     pitchAccuracy,
     pitchStability,
     vocalConsistency,
+    agility,
     voicedFrameCount: frames.length,
     detectedNoteCount: events.length,
     durationSeconds: round1(durationSeconds),

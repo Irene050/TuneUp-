@@ -33,7 +33,7 @@ import {
   getSingingScoreMessage,
   MARY_MELODY,
   SINGING_ASSESSMENT_BPM,
-  type SingingAssessmentResult,
+  type SingingAssessmentResult
 } from '@/services/assessment/singingAssessment';
 import {
   saveSingingAssessment,
@@ -46,6 +46,9 @@ import {
 import { AUDIO_SAMPLE_RATE, COLORS, EXERCISE_COUNTDOWN_SECONDS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 
+import AssessmentExerciseRecommendations, {
+  createRecommendationAreas,
+} from '@/components/AssessmentExerciseRecommendations';
 import {
   ExerciseQuitModal,
 } from '@/components/ExerciseModals';
@@ -98,13 +101,44 @@ function formatMelodyLyric(lyric: string): string {
   return lyric.replace(/-/g, '').trim();
 }
 
-async function playMelodyGuide(): Promise<void> {
+async function playMelodyGuide(signal: AbortSignal): Promise<void> {
   const context = new AudioContext({
     sampleRate: AUDIO_SAMPLE_RATE,
   });
+  let playbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolvePlayback: (() => void) | null = null;
+  let closePromise: Promise<void> | null = null;
+
+  const finishPlayback = () => {
+    if (playbackTimer !== null) {
+      clearTimeout(playbackTimer);
+      playbackTimer = null;
+    }
+
+    resolvePlayback?.();
+    resolvePlayback = null;
+  };
+
+  const closeContext = () => {
+    if (!closePromise) {
+      closePromise = context.close();
+    }
+
+    return closePromise;
+  };
+
+  const handleAbort = () => {
+    finishPlayback();
+
+    if (context.state !== 'closed') {
+      void closeContext().catch(() => undefined);
+    }
+  };
+  signal.addEventListener('abort', handleAbort, { once: true });
 
   try {
     await context.resume();
+    if (signal.aborted) return;
 
     const startAt = context.currentTime + GUIDE_START_DELAY_SECONDS;
     let beatOffset = 0;
@@ -168,11 +202,20 @@ async function playMelodyGuide(): Promise<void> {
       250;
 
     await new Promise<void>((resolve) => {
-      setTimeout(resolve, totalMs);
+      resolvePlayback = resolve;
+      playbackTimer = setTimeout(finishPlayback, totalMs);
+
+      if (signal.aborted) {
+        finishPlayback();
+      }
     });
   } finally {
+    signal.removeEventListener('abort', handleAbort);
+
     try {
-      await context.close();
+      if (context.state !== 'closed') {
+        await closeContext();
+      }
     } catch {
       // Ignore audio-context cleanup errors.
     }
@@ -220,6 +263,7 @@ export default function SingingAssessmentScreen() {
   const [showQuitModal, setShowQuitModal] = useState(false);
 
   const beatContextRef = useRef<AudioContext | null>(null);
+  const guideAbortControllerRef = useRef<AbortController | null>(null);
   const beatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const nextBeatIndexRef = useRef(0);
   const recordingStartedAtRef = useRef<number | null>(null);
@@ -277,6 +321,14 @@ export default function SingingAssessmentScreen() {
         // Ignore audio-context cleanup errors.
       }
     }
+  }, []);
+
+  const stopReferenceMelody = useCallback(() => {
+    const controller = guideAbortControllerRef.current;
+    guideAbortControllerRef.current = null;
+
+    controller?.abort();
+    setIsGuidePlaying(false);
   }, []);
 
   const saveResult = useCallback(
@@ -638,9 +690,10 @@ export default function SingingAssessmentScreen() {
       return;
     }
 
+    stopReferenceMelody();
     exitPromptOpenRef.current = true;
     setShowQuitModal(true);
-  }, []);
+  }, [stopReferenceMelody]);
 
   const dismissQuitModal = useCallback(() => {
     if (cancelInProgressRef.current) return;
@@ -652,6 +705,7 @@ export default function SingingAssessmentScreen() {
   const confirmQuitAssessment = useCallback(async () => {
     if (cancelInProgressRef.current) return;
 
+    stopReferenceMelody();
     cancelInProgressRef.current = true;
     quitRequestedRef.current = true;
     cancelNextStopRef.current = true;
@@ -679,7 +733,12 @@ export default function SingingAssessmentScreen() {
     } finally {
       router.back();
     }
-  }, [clearPendingProcessing, stopBeatGuide, cancelRecording]);
+  }, [
+    clearPendingProcessing,
+    stopBeatGuide,
+    cancelRecording,
+    stopReferenceMelody,
+  ]);
 
   const quitAssessmentModal = (
     <ExerciseQuitModal
@@ -718,6 +777,10 @@ export default function SingingAssessmentScreen() {
       finishRequestedRef.current = true;
       clearPendingProcessing();
 
+      const guideController = guideAbortControllerRef.current;
+      guideAbortControllerRef.current = null;
+      guideController?.abort();
+
       if (beatTimerRef.current) {
         clearInterval(beatTimerRef.current);
         beatTimerRef.current = null;
@@ -744,6 +807,7 @@ export default function SingingAssessmentScreen() {
   }, [clearPendingProcessing]);
 
   const handleStart = useCallback(() => {
+    stopReferenceMelody();
     clearPendingProcessing();
 
     quitRequestedRef.current = false;
@@ -765,9 +829,10 @@ export default function SingingAssessmentScreen() {
     setRecordingStartedAt(null);
     setCountdown(EXERCISE_COUNTDOWN_SECONDS);
     setPhase('countdown');
-  }, [clearPendingProcessing]);
+  }, [clearPendingProcessing, setPhase, stopReferenceMelody]);
 
   const handleRetry = useCallback(async () => {
+    stopReferenceMelody();
     clearPendingProcessing();
 
     quitRequestedRef.current = false;
@@ -791,38 +856,36 @@ export default function SingingAssessmentScreen() {
 
     setIsCancelling(false);
     setPhase('instructions');
-  }, [clearPendingProcessing, stopBeatGuide]);
-
-  const openBackgroundRoute = useCallback(
-    (tab: 'index' | 'exercises') => {
-      if (backgroundNavigationRef.current) {
-        return;
-      }
-
-      backgroundNavigationRef.current = true;
-      router.push({
-        pathname: '/dashboard',
-        params: { tab },
-      });
-    },
-    [],
-  );
+  }, [
+    clearPendingProcessing,
+    setPhase,
+    stopBeatGuide,
+    stopReferenceMelody,
+  ]);
 
   const playReference = useCallback(async () => {
-    if (isGuidePlaying) return;
+    if (isGuidePlaying || guideAbortControllerRef.current) return;
 
+    const controller = new AbortController();
+    guideAbortControllerRef.current = controller;
     setIsGuidePlaying(true);
 
     try {
-      await playMelodyGuide();
+      await playMelodyGuide(controller.signal);
     } catch (playError) {
-      console.error(
-        '[SingingAssessment] Reference playback failed:',
-        playError,
-      );
+      if (!controller.signal.aborted) {
+        console.error(
+          '[SingingAssessment] Reference playback failed:',
+          playError,
+        );
+      }
     } finally {
-      if (mountedRef.current) {
-        setIsGuidePlaying(false);
+      if (guideAbortControllerRef.current === controller) {
+        guideAbortControllerRef.current = null;
+
+        if (mountedRef.current) {
+          setIsGuidePlaying(false);
+        }
       }
     }
   }, [isGuidePlaying]);
@@ -835,7 +898,7 @@ export default function SingingAssessmentScreen() {
           title="Singing Assessment"
           countdown={countdown}
           promptTitle="Get ready to sing"
-          prompt="Sing Mary Had a Little Lamb while following the steady beat. Rhythm is not part of your score."
+          prompt="Sing Mary Had a Little Lamb with the beat, focusing on steady notes and smooth transitions."
           onBack={requestQuitAssessment}
         />
 
@@ -1037,7 +1100,7 @@ export default function SingingAssessmentScreen() {
         <ExerciseProcessingScreen
           icon="analytics"
           title="Analyzing Your Singing"
-          message="Checking your pitch accuracy, pitch stability, and vocal consistency…"
+          message="Checking breath control, pitch, tone, volume, and agility..."
         >
         </ExerciseProcessingScreen>
 
@@ -1047,6 +1110,26 @@ export default function SingingAssessmentScreen() {
   }
 
   if (phase === 'results' && result) {
+    const recommendationAreas = createRecommendationAreas(
+      result.scores.filter(
+        ({ componentId }) =>
+          componentId !== 'breathControl' &&
+          componentId !== 'agility',
+      ),
+      {
+        volume:
+          'This score reflects relative microphone-level consistency, not calibrated sound-pressure level or vocal technique.',
+      },
+    ).map((area) => ({
+      ...area,
+      label:
+        area.componentId === 'pitch'
+          ? 'Pitch Accuracy'
+          : area.componentId === 'tone'
+            ? 'Pitch Stability'
+            : 'Vocal Consistency',
+    }));
+
     return (
       <>
         <ExerciseResultsScreen
@@ -1062,17 +1145,14 @@ export default function SingingAssessmentScreen() {
             <ScoreRow
               label="Pitch Accuracy"
               score={result.pitchAccuracy}
-              weight="80% of score"
             />
             <ScoreRow
               label="Pitch Stability"
               score={result.pitchStability}
-              weight="20% of score"
             />
             <ScoreRow
               label="Vocal Consistency"
               score={result.vocalConsistency}
-              weight="Recording indicator"
             />
           </View>
 
@@ -1092,13 +1172,11 @@ export default function SingingAssessmentScreen() {
                 <Text style={exerciseStyles.feedbackText}>{item}</Text>
               </View>
             ))}
-
-            <Text style={exerciseStyles.disclaimer}>
-              Vocal consistency uses relative microphone-level measurements.
-              It is not calibrated sound-pressure level (dB SPL) or a direct
-              measure of vocal technique.
-            </Text>
           </View>
+
+          <AssessmentExerciseRecommendations
+            areas={recommendationAreas}
+          />
 
           {saveMessage ? (
             <Text style={exerciseStyles.saveMessage}>{saveMessage}</Text>
@@ -1143,8 +1221,8 @@ export default function SingingAssessmentScreen() {
 
           <Text style={exerciseStyles.bodyText}>
             Sing “Mary Had a Little Lamb” while following a steady beat.
-            The beat is there to guide you; your rhythm will not affect
-            your score.
+            The beat guides your timing; focus on sustaining each note and
+            moving smoothly to the next.
           </Text>
 
           <View style={exerciseStyles.lyricsCard}>
@@ -1173,8 +1251,9 @@ export default function SingingAssessmentScreen() {
           <View style={exerciseStyles.infoRow_SingingAssessment}>
             <Ionicons name="analytics-outline" size={19} color={COLORS.brown} />
             <Text style={exerciseStyles.infoText_SingingAssessment}>
-              Your score uses pitch accuracy, pitch stability, and vocal
-              consistency.
+              Your score covers Breath Control, Pitch, Tone, Volume, and
+              Agility. Tone uses pitch steadiness as an estimate; Volume uses
+              relative microphone level.
             </Text>
           </View>
 
@@ -1241,18 +1320,15 @@ export default function SingingAssessmentScreen() {
 function ScoreRow({
   label,
   score,
-  weight,
 }: {
   label: string;
   score: number;
-  weight: string;
 }) {
   return (
     <View style={exerciseStyles.scoreRow_SingingAssessment}>
       <View style={exerciseStyles.scoreRowHeader_SingingAssessment}>
         <View style={exerciseStyles.infoText}>
           <Text style={exerciseStyles.cardTitle}>{label}</Text>
-          <Text style={exerciseStyles.repResultDetails}>{weight}</Text>
         </View>
 
         <Text style={exerciseStyles.resultDetailValue}>{score.toFixed(1)}%</Text>

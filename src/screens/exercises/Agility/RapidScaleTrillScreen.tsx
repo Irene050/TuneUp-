@@ -4,34 +4,33 @@ import { Alert, BackHandler, ScrollView, Text, View } from 'react-native';
 import { AudioContext } from 'react-native-audio-api';
 
 import {
-    ExerciseConfirmationModal,
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseConfirmationModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import { AgilitySequenceGuide } from '@/components/SharedAgilityComponent';
 import {
-    AGILITY_CLOSE_NOTE_SEMITONES,
-    AGILITY_GOOD_NOTE_SEMITONES,
-    AUDIO_SAMPLE_RATE,
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
+AGILITY_CLOSE_NOTE_SEMITONES,
+AGILITY_GOOD_NOTE_SEMITONES,
+AUDIO_SAMPLE_RATE,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    RAPID_SCALE_TRILL_PARAMS,
-    type Tier,
+RAPID_SCALE_TRILL_PARAMS,
+type Tier,
 } from '@/constants/params';
 import { useAudioRecorder, type LiveAudioFrame } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type { StandardExercisePhase } from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseRecordingScreen,
-    ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseRecordingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateRapidScaleTrillParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -39,22 +38,22 @@ import { auth } from '@/services/firebase/config';
 import { measureRapidScaleTrill } from '@/services/measurement/agility/rapidScaleTrill';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreRapidScaleTrill } from '@/services/scoring/agility/rapidScaleTrill';
-import { sleep } from '@/utils/utils';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type { StandardExercisePhase } from '@/types/exercises';
 import {
-    AGILITY_NOTE_START_DELAY_MS,
-    getActiveSequenceNoteIndex,
+AGILITY_NOTE_START_DELAY_MS,
+getActiveSequenceNoteIndex,
 } from '@/utils/music/notePlayer';
 import {
-    frequencyToNoteName,
-    getSemitoneDistance,
-    isValidVocalRange,
-    type VocalRange,
+frequencyToNoteName,
+getSemitoneDistance,
+isValidVocalRange,
+type VocalRange,
 } from '@/utils/music/notes';
+import { hasSufficientRecordedSignal, sleep } from '@/utils/utils';
 
 const MIN_RECORDING_SECONDS = 0.25;
 const MIN_RECORDING_RMS = 0.001;

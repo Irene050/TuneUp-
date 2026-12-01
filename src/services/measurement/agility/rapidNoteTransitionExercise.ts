@@ -189,7 +189,6 @@ function calculateTransitions(noteEvents: NoteEvent[]): {
   );
 
   let transitionCount = 0;
-  let previousTransitionTime: number | null = null;
 
   const transitionTimesMs: number[] = [];
 
@@ -203,16 +202,11 @@ function calculateTransitions(noteEvents: NoteEvent[]): {
 
     transitionCount += 1;
 
-    if (previousTransitionTime !== null) {
-      const interval =
-        current.timestampMs - previousTransitionTime;
+    const interval = current.timestampMs - previous.timestampMs;
 
-      if (Number.isFinite(interval) && interval > 0) {
-        transitionTimesMs.push(interval);
-      }
+    if (Number.isFinite(interval) && interval > 0) {
+      transitionTimesMs.push(interval);
     }
-
-    previousTransitionTime = current.timestampMs;
   }
 
   const totalIntervalMs = transitionTimesMs.reduce(
@@ -298,6 +292,7 @@ export function measureRapidNoteTransition(
   const noteEvents = extractAgilityNotes(
     pitchFrames,
     NOTE_CONFIRMATION_FRAMES,
+    1,
   );
 
   const detectedNotes = noteEvents.map((event) => event.midi);

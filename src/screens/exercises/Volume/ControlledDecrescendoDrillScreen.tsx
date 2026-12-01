@@ -5,21 +5,20 @@ import { ActivityIndicator, BackHandler, Text, TouchableOpacity, View } from 're
 
 import { ExerciseNoAudioModal, ExerciseQuitModal } from '@/components/ExerciseModals';
 import {
-    getVolumeRampTargetHeight,
-    ResultItem,
-    VolumeRampRecordingContent,
+getVolumeRampTargetHeight,
+ResultItem,
+VolumeRampRecordingContent,
 } from '@/components/SharedVolumeComponent';
 import { COLORS, EXERCISE_COUNTDOWN_SECONDS, EXERCISE_REFERENCE_NOTE_DURATION_SECONDS, VOLUME_ANALYSIS_WINDOW_MS, VOLUME_DBFS_MAX, VOLUME_DBFS_MIN, VOLUME_RAMP_BAR_COUNT } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import { CONTROLLED_DECRESCENDO_PARAMS, type Tier } from '@/constants/params';
 import { useAudioRecorder, type LiveAudioFrame } from '@/hooks/useAudioRecorder';
 import { usePhaseState } from '@/hooks/usePhaseState';
-import type { ExerciseTierProps } from '@/types/exercises';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateControlledDecrescendoParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -28,14 +27,14 @@ import { measureControlledDecrescendo } from '@/services/measurement/volume/cont
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchComponentProgress, fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreControlledDecrescendo } from '@/services/scoring/volume/controlledDecrescendoDrill';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type { ExerciseTierProps } from '@/types/exercises';
 import {
-    estimateVolumeRampSmoothness,
-    normalizeVolumeDbfs,
+estimateVolumeRampSmoothness,
+normalizeVolumeDbfs,
 } from '@/utils/dsp/volumeAnalysis';
-import { clamp } from '@/utils/utils';
 import { playSingleNote } from '@/utils/music/notePlayer';
 import { createMusicalNote, frequencyToMidi } from '@/utils/music/notes';
+import { appendBoundedValue, clamp, hasSufficientRecordedSignal } from '@/utils/utils';
 
 type ControlledDecrescendoParams =
   typeof CONTROLLED_DECRESCENDO_PARAMS.beginner;
@@ -359,13 +358,9 @@ export default function ControlledDecrescendoDrill({
         VOLUME_DBFS_MAX,
       );
 
-      setLiveHistory((previous) => {
-        const next = [...previous, normalized];
-
-        return next.length > VOLUME_RAMP_BAR_COUNT
-          ? next.slice(-VOLUME_RAMP_BAR_COUNT)
-          : next;
-      });
+      setLiveHistory(previous =>
+        appendBoundedValue(previous, normalized, VOLUME_RAMP_BAR_COUNT),
+      );
     },
 
     onStop: (samples, sampleRate) => {

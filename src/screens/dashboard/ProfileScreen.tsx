@@ -26,7 +26,7 @@ import {
 
 import { COLORS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
-import type { Tier } from '@/constants/params';
+import { getHighestTier } from '@/constants/params';
 
 function ModalHeader({
   title,
@@ -87,21 +87,8 @@ export default function ProfileScreen() {
     .charAt(0)
     .toUpperCase();
 
-  const TIER_RANK: Record<Tier, number> = {
-      beginner: 0,
-      intermediate: 1,
-      advanced: 2,
-   };
-
-  const overallTier = progressSummaries.reduce<Tier>(
-    (highestTier, summary) => {
-      const currentTier: Tier = summary.currentTier;
-
-      return TIER_RANK[currentTier] > TIER_RANK[highestTier]
-        ? currentTier
-        : highestTier;
-    },
-    'beginner',
+  const overallTier = getHighestTier(
+    progressSummaries.map(summary => summary.currentTier),
   );
 
   const formattedTier =

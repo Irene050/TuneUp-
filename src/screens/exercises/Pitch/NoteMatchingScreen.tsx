@@ -9,12 +9,8 @@ import { COLORS, EXERCISE_COUNTDOWN_SECONDS, EXERCISE_REFERENCE_NOTE_DURATION_SE
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import { NOTE_MATCHING_PARAMS, type Tier } from '@/constants/params';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  StandardExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, { ExerciseCountdownScreen, ExerciseListeningScreen, ExercisePreparingScreen, ExerciseProcessingScreen, ExerciseResultsScreen, MetricCard } from '@/screens/exercises/ExerciseScreen';
 import { generateNoteMatchingParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -23,17 +19,19 @@ import { measureNoteMatching } from '@/services/measurement/pitch/noteMatching';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import { fetchComponentProgress, fetchExerciseRecords } from '@/services/progress/progressRepo';
 import { scoreNoteMatching } from '@/services/scoring/pitch/noteMatching';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+StandardExercisePhase,
+} from '@/types/exercises';
 import { calcLiveStability, calcPitchAccuracy } from '@/utils/dsp/pitch';
-import { clamp } from '@/utils/utils';
 import { disposeNotePlayer, playSingleNote } from '@/utils/music/notePlayer';
 import {
-    frequencyToNoteName,
-    getPitchDifferenceCents,
-    getRandomPitchNote,
-    type VocalRange,
+frequencyToNoteName,
+getPitchDifferenceCents,
+getRandomPitchNote,
+type VocalRange,
 } from '@/utils/music/notes';
-import { formatFrequency } from '@/utils/utils';
+import { clamp, formatFrequency, hasSufficientRecordedSignal } from '@/utils/utils';
 
 const RECORDING_DURATION_SECONDS = 4;
 const PITCH_HISTORY_LIMIT = 20;

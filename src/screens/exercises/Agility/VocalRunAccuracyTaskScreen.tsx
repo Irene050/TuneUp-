@@ -40,9 +40,12 @@ import {
     fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreVocalRunAccuracy } from '@/services/scoring/agility/vocalRunAccuracyTask';
-import { sleep } from '@/utils/utils';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
-import { average } from '@/utils/utils';
+import {
+  average,
+  hasSufficientRecordedSignal,
+  isValidScore,
+  sleep,
+} from '@/utils/utils';
 import {
     AGILITY_NOTE_START_DELAY_MS,
     getActiveSequenceNoteIndex,
@@ -101,10 +104,7 @@ function getRecentVocalRunScores(
     )
     .slice(-5)
     .map(exercise => exercise.scorePct)
-    .filter(
-      score =>
-        Number.isFinite(score) && score >= 0 && score <= 100,
-    );
+    .filter(isValidScore);
 }
 
 function getTimedTargetNoteIndex(

@@ -11,7 +11,7 @@ import {
 
 import { COLORS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
-import type { Tier } from '@/constants/params';
+import { getHighestTier } from '@/constants/params';
 import { useAuth } from '@/hooks/useAuth';
 import { useProgress } from '@/hooks/useProgress';
 import {
@@ -59,12 +59,6 @@ const VOCAL_COMPONENTS = [
   },
 ] as const;
 
-const TIER_RANK: Record<Tier, number> = {
-  beginner: 0,
-  intermediate: 1,
-  advanced: 2,
-};
-
 export default function DashboardScreen() {
   const { userName } = useAuth();
 
@@ -82,15 +76,8 @@ export default function DashboardScreen() {
   const displayName = userName.trim() || 'Singer';
   const avatarInitial = displayName.charAt(0).toUpperCase();
 
-  const overallTier = progressSummaries.reduce<Tier>(
-    (highestTier, summary) => {
-      const currentTier: Tier = summary.currentTier;
-
-      return TIER_RANK[currentTier] > TIER_RANK[highestTier]
-        ? currentTier
-        : highestTier;
-    },
-    'beginner',
+  const overallTier = getHighestTier(
+    progressSummaries.map(summary => summary.currentTier),
   );
 
   const formattedTier =

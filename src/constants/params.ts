@@ -1,9 +1,25 @@
-import { VowelBand } from '@/utils/dsp/spectral';
+import type { VowelBand } from '@/utils/dsp/spectral';
 
 export type Tier =
   | 'beginner'
   | 'intermediate'
   | 'advanced';
+
+const TIER_RANK: Record<Tier, number> = {
+  beginner: 0,
+  intermediate: 1,
+  advanced: 2,
+};
+
+export function getHighestTier(tiers: Tier[]): Tier {
+  return tiers.reduce<Tier>(
+    (highestTier, tier) =>
+      TIER_RANK[tier] > TIER_RANK[highestTier]
+        ? tier
+        : highestTier,
+    'beginner',
+  );
+}
 
 export interface SustainedBreathParams {
   durationRangeSec: [number, number];

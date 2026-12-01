@@ -2,7 +2,7 @@ import {
   filterByClarity,
   trackPitchOverTime,
 } from '@/utils/dsp/pitch';
-import { median } from '@/utils/utils';
+import { isPositiveFiniteNumber, median } from '@/utils/utils';
 
 export interface SustainedNoteStabilityMeasurement {
   stabilityCents: number;
@@ -39,9 +39,7 @@ export function measureSustainedNoteStability(
     frames,
     minClarity,
   ).filter(
-    frame =>
-      Number.isFinite(frame.frequency) &&
-      frame.frequency > 0,
+    frame => isPositiveFiniteNumber(frame.frequency),
   );
 
   if (voicedFrames.length === 0) {

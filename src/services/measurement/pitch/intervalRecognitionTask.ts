@@ -596,7 +596,7 @@ export function measureIntervalRecognition(
 
       attempts,
     };
-  } catch (error) {
+  } catch {
     return emptyResult();
   }
 }

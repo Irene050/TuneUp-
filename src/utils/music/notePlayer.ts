@@ -9,10 +9,21 @@ const PEAK_GAIN = 0.5;
 const ATTACK_SEC = 0.03;
 const RELEASE_SEC = 0.08;
 const GAP_SEC = 0.12;
+const SCHEDULE_LEAD_SEC = 0.02;
 
 export const AGILITY_NOTE_START_DELAY_MS = 1000;
 
 let audioContext: AudioContext | null = null;
+let notePlaybackGeneration = 0;
+const activeNoteStops = new Set<() => void>();
+
+export function stopNotePlayback(): void {
+  notePlaybackGeneration += 1;
+
+  for (const stopActiveNote of activeNoteStops) {
+    stopActiveNote();
+  }
+}
 
 export function getActiveSequenceNoteIndex(
   elapsedSeconds: number,
@@ -81,47 +92,77 @@ export async function playSingleNote(
     throw new Error(`Invalid duration: ${durationSec}`);
   }
 
+  const playbackGeneration = notePlaybackGeneration;
   const context = await getAudioContext();
 
-  console.log('🔊 NOTE PLAYER');
-  console.log('   frequency:', frequencyHz);
-  console.log('   duration:', durationSec);
-  console.log('   context:', context.state);
-  console.log('   sampleRate:', context.sampleRate);
+  if (playbackGeneration !== notePlaybackGeneration) {
+    return;
+  }
 
   const oscillator = context.createOscillator();
   const gain = context.createGain();
 
   oscillator.type = 'sine';
-  oscillator.frequency.value = frequencyHz;
-
   oscillator.connect(gain);
   gain.connect(context.destination);
 
-  const startTime = context.currentTime;
+  const startTime = context.currentTime + SCHEDULE_LEAD_SEC;
   const endTime = startTime + durationSec;
-  const attackEnd = Math.min(startTime + ATTACK_SEC, endTime);
-  const releaseStart = Math.max(attackEnd, endTime - RELEASE_SEC);
+  const attackDuration = Math.min(ATTACK_SEC, durationSec / 3);
+  const releaseDuration = Math.min(RELEASE_SEC, durationSec / 3);
+  const attackEnd = startTime + attackDuration;
+  const releaseStart = Math.max(
+    attackEnd,
+    endTime - releaseDuration,
+  );
 
+  oscillator.frequency.setValueAtTime(frequencyHz, startTime);
   gain.gain.setValueAtTime(0, startTime);
   gain.gain.linearRampToValueAtTime(PEAK_GAIN, attackEnd);
   gain.gain.setValueAtTime(PEAK_GAIN, releaseStart);
   gain.gain.linearRampToValueAtTime(0, endTime);
 
-  oscillator.start(startTime);
-  oscillator.stop(endTime);
-  onPlaybackStart?.();
-
-  console.log('✅ Note playback started');
-
   await new Promise<void>(resolve => {
-    setTimeout(() => {
-      onPlaybackEnd?.();
-      resolve();
-    }, durationSec * 1000);
-  });
+    let playbackFinished = false;
+    let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
+    const stopActiveNote = () => oscillator.stop(context.currentTime);
 
-  console.log('⏹️ Note playback finished');
+    const finishPlayback = () => {
+      if (playbackFinished) {
+        return;
+      }
+
+      playbackFinished = true;
+      activeNoteStops.delete(stopActiveNote);
+
+      if (fallbackTimeout !== null) {
+        clearTimeout(fallbackTimeout);
+      }
+
+      try {
+        oscillator.disconnect();
+        gain.disconnect();
+        onPlaybackEnd?.();
+      } finally {
+        resolve();
+      }
+    };
+
+    activeNoteStops.add(stopActiveNote);
+    oscillator.onended = finishPlayback;
+    oscillator.start(startTime);
+    oscillator.stop(endTime);
+    onPlaybackStart?.();
+
+    if (!playbackFinished) {
+      fallbackTimeout = setTimeout(
+        finishPlayback,
+        Math.ceil(
+          (durationSec + SCHEDULE_LEAD_SEC) * 1000,
+        ) + 100,
+      );
+    }
+  });
 }
 
 export async function playNoteSequence(
@@ -136,19 +177,17 @@ export async function playNoteSequence(
     throw new Error(`Invalid note gap: ${gapSec}`);
   }
 
-  console.log('🎼 NOTE SEQUENCE STARTED', {
-    noteCount: notes.length,
-    gapSec,
-  });
+  const playbackGeneration = notePlaybackGeneration;
 
   for (let index = 0; index < notes.length; index++) {
-    if (shouldContinue && !shouldContinue()) {
+    if (
+      playbackGeneration !== notePlaybackGeneration ||
+      (shouldContinue && !shouldContinue())
+    ) {
       break;
     }
 
     const note = notes[index];
-
-    console.log(`🎵 Playing note ${index + 1}/${notes.length}`);
 
     await playSingleNote(
       note.frequencyHz,
@@ -157,7 +196,10 @@ export async function playNoteSequence(
       () => onNoteChange?.(null),
     );
 
-    if (shouldContinue && !shouldContinue()) {
+    if (
+      playbackGeneration !== notePlaybackGeneration ||
+      (shouldContinue && !shouldContinue())
+    ) {
       break;
     }
 
@@ -168,7 +210,6 @@ export async function playNoteSequence(
     }
   }
 
-  console.log('✅ NOTE SEQUENCE FINISHED');
 }
 
 export async function disposeNotePlayer(): Promise<void> {

@@ -315,7 +315,7 @@ function measurePitch(
 
   try {
     frames = trackPitchOverTime(samples, 30, sampleRate);
-  } catch (error) {
+  } catch {
     return 0;
   }
 
@@ -411,7 +411,7 @@ function measureTone(
 
     try {
       magnitudes = computeFFTMagnitudes(fftFrame);
-    } catch (error) {
+    } catch {
       continue;
     }
 
@@ -427,7 +427,7 @@ function measureTone(
         sampleRate,
         fftSize,
       );
-    } catch (error) {
+    } catch {
       continue;
     }
 
@@ -444,7 +444,7 @@ function measureTone(
 
   try {
     smoothness = calcCentroidStdSmoothness(centroids);
-  } catch (error) {
+  } catch {
     return 0;
   }
 
@@ -717,7 +717,7 @@ function measureAgility(
         minCorrelation: 0.3,
       },
     );
-  } catch (error) {
+  } catch {
     return 0;
   }
 
@@ -770,20 +770,36 @@ function measureAgility(
         a.note.timestampMs - b.note.timestampMs,
     );
 
+  let frameIndex = 0;
+
   for (let i = 0; i < matchedNotes.length; i++) {
     const { note, targetIndex } = matchedNotes[i];
-
-    const startMs = note.timestampMs;
     const endMs =
       matchedNotes[i + 1]?.note.timestampMs ??
       Infinity;
+    const segmentFrames: typeof frames = [];
 
-    segmentFramesByNote[targetIndex] = frames.filter(
-      frame =>
-        frame.timestamp >= startMs &&
-        frame.timestamp < endMs &&
-        isValidFrequency(frame.frequency),
-    );
+    while (
+      frameIndex < frames.length &&
+      frames[frameIndex].timestamp < note.timestampMs
+    ) {
+      frameIndex++;
+    }
+
+    while (
+      frameIndex < frames.length &&
+      frames[frameIndex].timestamp < endMs
+    ) {
+      const frame = frames[frameIndex];
+
+      if (isValidFrequency(frame.frequency)) {
+        segmentFrames.push(frame);
+      }
+
+      frameIndex++;
+    }
+
+    segmentFramesByNote[targetIndex] = segmentFrames;
   }
 
   for (
@@ -1083,17 +1099,6 @@ function detectFundamentalByAutocorrelation(
 
   const strongestCandidate = candidates[0];
 
-  const octaveAlternatives = candidates.filter(candidate => {
-    const centsDifference =
-      1200 * Math.log2(
-        candidate.frequency / strongestCandidate.frequency,
-      );
-
-    return (
-      Math.abs(Math.abs(centsDifference) - 1200) <= 100
-    );
-  });
-
   return {
     frequency: strongestCandidate.frequency,
     confidence: strongestCandidate.correlation,
@@ -1213,7 +1218,6 @@ function detectComfortableNote(
     return null;
   }
 
-  const peak = calculatePeak(samples);
   const overallRms = calcRMS(samples);
 
   if (
@@ -1501,8 +1505,6 @@ function safeMetric(
   name: string,
   calculate: () => number,
 ): number {
-  const startedAt = Date.now();
-
   try {
     const score = calculate();
 
@@ -1511,7 +1513,7 @@ function safeMetric(
     }
 
     return clampPercentage(score);
-  } catch (error) {
+  } catch {
     return 0;
   }
 }

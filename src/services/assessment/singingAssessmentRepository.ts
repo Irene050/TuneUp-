@@ -15,6 +15,10 @@ import {
   SINGING_ASSESSMENT_BPM,
   type SingingAssessmentResult,
 } from '@/services/assessment/singingAssessment';
+import type {
+  ComponentId,
+  ComponentScore,
+} from '@/services/assessment/assessmentModule';
 import {
   auth,
   db,
@@ -42,9 +46,12 @@ export async function saveSingingAssessment(
       guideMode: 'beat',
       tempoBpm: SINGING_ASSESSMENT_BPM,
       overallScore: result.overallScore,
+      scores: result.scores,
+      breathControl: result.breathControl,
       pitchAccuracy: result.pitchAccuracy,
       pitchStability: result.pitchStability,
       vocalConsistency: result.vocalConsistency,
+      agility: result.agility,
       voicedFrameCount: result.voicedFrameCount,
       detectedNoteCount: result.detectedNoteCount,
       durationSeconds: result.durationSeconds,
@@ -83,12 +90,75 @@ function toSavedSingingAssessment(
     return Number.isFinite(numberValue) ? numberValue : 0;
   };
 
+  const isComponentId = (value: unknown): value is ComponentId =>
+    value === 'breathControl' ||
+    value === 'pitch' ||
+    value === 'tone' ||
+    value === 'volume' ||
+    value === 'agility';
+
+  const savedScores = Array.isArray(data.scores)
+    ? data.scores.flatMap((value: unknown): ComponentScore[] => {
+        if (typeof value !== 'object' || value === null) {
+          return [];
+        }
+
+        const score = value as Record<string, unknown>;
+        const scorePct = Number(score.scorePct);
+
+        if (
+          !isComponentId(score.componentId) ||
+          !Number.isFinite(scorePct)
+        ) {
+          return [];
+        }
+
+        return [{ componentId: score.componentId, scorePct }];
+      })
+    : [];
+
+  const scores: ComponentScore[] = savedScores.length
+    ? savedScores
+    : [
+        {
+          componentId: 'pitch',
+          scorePct: safeNumber(data.pitchAccuracy),
+        },
+        {
+          componentId: 'tone',
+          scorePct: safeNumber(data.pitchStability),
+        },
+        {
+          componentId: 'volume',
+          scorePct: safeNumber(data.vocalConsistency),
+        },
+        ...(data.breathControl !== undefined
+          ? [
+              {
+                componentId: 'breathControl' as const,
+                scorePct: safeNumber(data.breathControl),
+              },
+            ]
+          : []),
+        ...(data.agility !== undefined
+          ? [
+              {
+                componentId: 'agility' as const,
+                scorePct: safeNumber(data.agility),
+              },
+            ]
+          : []),
+      ];
+
   return {
     id: documentSnapshot.id,
     overallScore: safeNumber(data.overallScore),
+    scores,
+    breathControl: safeNumber(data.breathControl),
     pitchAccuracy: safeNumber(data.pitchAccuracy),
     pitchStability: safeNumber(data.pitchStability),
     vocalConsistency: safeNumber(data.vocalConsistency),
+    agility: safeNumber(data.agility),
     voicedFrameCount: safeNumber(data.voicedFrameCount),
     detectedNoteCount: safeNumber(data.detectedNoteCount),
     durationSeconds: safeNumber(data.durationSeconds),

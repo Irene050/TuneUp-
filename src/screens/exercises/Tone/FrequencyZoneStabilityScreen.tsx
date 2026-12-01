@@ -1,50 +1,46 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useRef,
+useState,
 } from 'react';
 import { Alert, BackHandler, ScrollView, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-    createToneWaveformBars,
-    LiveToneMonitorCard,
-    type ToneWaveformProps,
+createToneWaveformBars,
+LiveToneMonitorCard,
+type ToneWaveformProps,
 } from '@/components/SharedToneComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_RECORDING_INTERVAL_MS,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_RECORDING_INTERVAL_MS,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    FREQUENCY_ZONE_STABILITY_PARAMS,
-    type FrequencyZoneStabilityParams,
-    type Tier,
+FREQUENCY_ZONE_STABILITY_PARAMS,
+type FrequencyZoneStabilityParams,
+type Tier,
 } from '@/constants/params';
 import {
-    useAudioRecorder,
-    type LiveAudioFrame,
+useAudioRecorder,
+type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type {
-  ExerciseTierProps,
-  RepetitionExercisePhase,
-} from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
-    type ExercisePreparationStep,
-    type ExerciseSummaryItem,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
+type ExercisePreparationStep,
+type ExerciseSummaryItem,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateFrequencyZoneStabilityParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
@@ -52,17 +48,19 @@ import { auth } from '@/services/firebase/config';
 import { measureFrequencyZoneStability } from '@/services/measurement/tone/frequencyZoneStability';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreFrequencyZoneStability } from '@/services/scoring/tone/frequencyZoneStability';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type {
+ExerciseTierProps,
+RepetitionExercisePhase,
+} from '@/types/exercises';
 import {
-    classifyFrequencyZone,
-    type FrequencyZone,
+classifyFrequencyZone,
+type FrequencyZone,
 } from '@/utils/dsp/spectral';
-import { clamp } from '@/utils/utils';
-import { formatNumber } from '@/utils/utils';
+import { clamp, formatNumber, hasSufficientRecordedSignal } from '@/utils/utils';
 
 const REST_SECONDS = 2;
 

@@ -66,18 +66,6 @@ function createPitchDetectionWorkspace(
   };
 }
 
-export function detectPitchAutocorrelation(
-  frame: Float32Array,
-  sampleRate: number,
-  options: AgilityPitchOptions = {},
-): number | null {
-  return detectPitchAutocorrelationWithWorkspace(
-    frame,
-    sampleRate,
-    options,
-  );
-}
-
 function detectPitchAutocorrelationWithWorkspace(
   frame: Float32Array,
   sampleRate: number,
@@ -347,9 +335,10 @@ export function extractAgilityPitchFrames(
 export function extractAgilityNotes(
   frames: AgilityPitchFrame[],
   confirmationFrames = 1,
+  minimumNoteChangeSemitones = 2,
 ): AgilityNote[] {
   const requiredFrames = Math.max(
-    3,
+    1,
     Math.floor(confirmationFrames),
   );
 
@@ -397,7 +386,7 @@ export function extractAgilityNotes(
 
     if (
       currentMidi !== null &&
-      Math.abs(midi - currentMidi) <= 1
+      Math.abs(midi - currentMidi) < minimumNoteChangeSemitones
     ) {
       candidateMidi = null;
       candidateCount = 0;

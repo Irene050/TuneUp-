@@ -66,24 +66,6 @@ function calculatePeak(samples: Float32Array): number {
   return peak;
 }
 
-function calculateDCOffset(samples: Float32Array): number {
-  if (samples.length === 0) return 0;
-
-  let sum = 0;
-  let count = 0;
-
-  for (let i = 0; i < samples.length; i++) {
-    const value = samples[i];
-
-    if (!Number.isFinite(value)) continue;
-
-    sum += value;
-    count++;
-  }
-
-  return count > 0 ? sum / count : 0;
-}
-
 function analyzeLiveSignal(
   samples: Float32Array,
 ): LiveSignalMetrics {
@@ -93,42 +75,6 @@ function analyzeLiveSignal(
     rms,
     db: rmsToDb(rms),
     peak: calculatePeak(samples),
-  };
-}
-
-function analyzeAudioSignal(
-  samples: Float32Array,
-  sampleRate: number,
-) {
-  let finiteSamples = 0;
-  let zeroSamples = 0;
-
-  for (let i = 0; i < samples.length; i++) {
-    const value = samples[i];
-
-    if (!Number.isFinite(value)) continue;
-
-    finiteSamples++;
-
-    if (value === 0) {
-      zeroSamples++;
-    }
-  }
-
-  const rms = calcRMS(samples);
-  const db = rmsToDb(rms);
-  const peak = calculatePeak(samples);
-  const dcOffset = calculateDCOffset(samples);
-
-  return {
-    sampleRate,
-    length: samples.length,
-    finiteSamples,
-    zeroSamples,
-    rms,
-    db,
-    peak,
-    dcOffset,
   };
 }
 
@@ -749,12 +695,7 @@ export function useAudioRecorder(
         lastLiveAnalysisRef.current = 0;
 
         console.log(
-          '🧹 RECORDER CLEANUP COMPLETE',
-          {
-            recorderExists: !!recorderRef.current,
-            audioSessionActive: sessionActiveRef.current,
-            timestamp: new Date().toISOString(),
-          },
+          '🧹 RECORDER CLEANUP COMPLETE'
         );
 
         resetLiveDetection();

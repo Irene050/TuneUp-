@@ -1,67 +1,65 @@
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useRef,
+useState,
 } from 'react';
 import { Alert, BackHandler, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import {
-    createToneWaveformBars,
-    LiveToneMonitorCard,
-    type ToneWaveformProps,
+createToneWaveformBars,
+LiveToneMonitorCard,
+type ToneWaveformProps,
 } from '@/components/SharedToneComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_FFT_HOP_SIZE,
-    EXERCISE_FFT_SIZE,
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_FFT_HOP_SIZE,
+EXERCISE_FFT_SIZE,
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    STEADY_TONE_HOLDING_PARAMS,
-    type SteadyToneHoldingParams,
-    type Tier,
+STEADY_TONE_HOLDING_PARAMS,
+type SteadyToneHoldingParams,
+type Tier,
 } from '@/constants/params';
 import {
-    useAudioRecorder,
-    type LiveAudioFrame,
+useAudioRecorder,
+type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type { ExerciseTierProps, RecordingExercisePhase } from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseResultsScreen,
+ExerciseCountdownScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseResultsScreen,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateSteadyToneHoldingParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
 import { auth } from '@/services/firebase/config';
 import {
-    measureSteadyToneHolding,
-    type SteadyToneHoldingMeasurement,
+measureSteadyToneHolding,
+type SteadyToneHoldingMeasurement,
 } from '@/services/measurement/tone/steadyToneHolding';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import {
-    scoreSteadyToneHolding,
-    type SteadyToneHoldingScoreResult,
+scoreSteadyToneHolding,
+type SteadyToneHoldingScoreResult,
 } from '@/services/scoring/tone/steadyToneHolding';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
+import type { ExerciseTierProps, RecordingExercisePhase } from '@/types/exercises';
 import { samplesToFFTFrames } from '@/utils/dsp/fft';
-import { clamp } from '@/utils/utils';
 import { frequencyToNoteName } from '@/utils/music/notes';
-import { formatNumber } from '@/utils/utils';
+import { clamp, formatNumber, hasSufficientRecordedSignal } from '@/utils/utils';
 
 
 type Props = ExerciseTierProps;

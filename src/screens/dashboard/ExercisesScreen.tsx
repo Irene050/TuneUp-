@@ -1,13 +1,23 @@
 import AppHeader from '@/components/appheader';
+import {
+  COMPONENT_EXERCISES,
+  createRecommendationAreas,
+  getWeakestRecommendationArea,
+  type RecommendedExercise,
+} from '@/components/AssessmentExerciseRecommendations';
 import { COLORS } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
-import { auth } from '@/services/firebase/config';
 import type {
   ComponentId,
+  ComponentScore,
+} from '@/services/assessment/assessmentModule';
+import { getLatestAssessment } from '@/services/assessment/assessmentRepository';
+import { getLatestSingingAssessment } from '@/services/assessment/singingAssessmentRepository';
+import { auth } from '@/services/firebase/config';
+import type {
   ComponentProgressSummary,
 } from '@/services/progress/progressModule';
 import { fetchAllProgress } from '@/services/progress/progressRepo';
-import { clampPercentage } from '@/utils/utils';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -34,12 +44,12 @@ const categories = [
   'Agility',
 ];
 
-const componentIds: Record<string, ComponentId> = {
-  'Breath Control': 'breathControl',
-  Pitch: 'pitch',
-  Tone: 'tone',
-  Volume: 'volume',
-  Agility: 'agility',
+const componentCategories: Record<ComponentId, string> = {
+  breathControl: 'Breath Control',
+  pitch: 'Pitch',
+  tone: 'Tone',
+  volume: 'Volume',
+  agility: 'Agility',
 };
 
 type Exercise = {
@@ -195,13 +205,31 @@ const exercises: Exercise[] = [
   },
 ];
 
+function toExercise(recommendation: RecommendedExercise): Exercise {
+  return {
+    name: recommendation.title,
+    category: componentCategories[recommendation.componentId],
+    templateId: recommendation.templateId,
+  };
+}
+
+function getAssessmentRecommendationExercises(
+  scores: readonly ComponentScore[],
+): readonly RecommendedExercise[] {
+  const weakestArea = getWeakestRecommendationArea(
+    createRecommendationAreas(scores),
+  );
+
+  return weakestArea?.exercises ?? [];
+}
+
 const fallbackRecommendations: Exercise[] = [
-  exercises[0],
-  exercises[5],
-  exercises[10],
-  exercises[15],
-  exercises[20],
-].filter((exercise): exercise is Exercise => Boolean(exercise));
+  COMPONENT_EXERCISES.breathControl[0],
+  COMPONENT_EXERCISES.pitch[0],
+  COMPONENT_EXERCISES.tone[0],
+  COMPONENT_EXERCISES.volume[0],
+  COMPONENT_EXERCISES.agility[0],
+].map(toExercise);
 
 function getExerciseDifficulty(_exercise: Exercise): string {
   return 'Beginner';
@@ -213,6 +241,9 @@ export default function ExercisesScreen() {
   const [search, setSearch] = useState('');
   const [progressSummaries, setProgressSummaries] =
     useState<ComponentProgressSummary[]>([]);
+  const [assessmentRecommendations, setAssessmentRecommendations] =
+    useState<Exercise[] | null>(null);
+  const [assessmentCount, setAssessmentCount] = useState(0);
   const [recommendationsLoading, setRecommendationsLoading] =
     useState(true);
 
@@ -229,14 +260,60 @@ export default function ExercisesScreen() {
           if (!user) {
             if (active) {
               setProgressSummaries([]);
+              setAssessmentRecommendations(null);
+              setAssessmentCount(0);
             }
             return;
           }
 
-          const summaries = await fetchAllProgress(user.uid);
+          const [
+            summaries,
+            latestAssessment,
+            latestSingingAssessment,
+          ] = await Promise.all([
+            fetchAllProgress(user.uid),
+            getLatestAssessment(),
+            getLatestSingingAssessment(),
+          ]);
+
+          const componentAssessmentScores =
+            latestAssessment?.scores ?? [];
+          const singingAssessmentScores =
+            latestSingingAssessment?.scores.filter(
+              ({ componentId }) =>
+                componentId === 'pitch' ||
+                componentId === 'tone' ||
+                componentId === 'volume',
+            ) ?? [];
+          const availableAssessmentCount = [
+            componentAssessmentScores,
+            singingAssessmentScores,
+          ].filter((scores) => scores.length > 0).length;
+          const assessmentExerciseRecommendations = [
+            ...getAssessmentRecommendationExercises(
+              componentAssessmentScores,
+            ),
+            ...getAssessmentRecommendationExercises(
+              singingAssessmentScores,
+            ),
+          ];
+          const uniqueAssessmentRecommendations = Array.from(
+            new Map(
+              assessmentExerciseRecommendations.map((recommendation) => [
+                recommendation.templateId,
+                recommendation,
+              ]),
+            ).values(),
+          ).map(toExercise);
 
           if (active) {
             setProgressSummaries(summaries);
+            setAssessmentRecommendations(
+              uniqueAssessmentRecommendations.length
+                ? uniqueAssessmentRecommendations
+                : null,
+            );
+            setAssessmentCount(availableAssessmentCount);
           }
         } catch (error) {
           console.error(
@@ -246,6 +323,8 @@ export default function ExercisesScreen() {
 
           if (active) {
             setProgressSummaries([]);
+            setAssessmentRecommendations(null);
+            setAssessmentCount(0);
           }
         } finally {
           if (active) {
@@ -279,84 +358,26 @@ export default function ExercisesScreen() {
   }, [selectedCategory, search]);
 
   const recommendedExercises = useMemo(() => {
-    if (
-      recommendationsLoading ||
-      progressSummaries.length === 0
-    ) {
-      return fallbackRecommendations;
+    if (assessmentRecommendations?.length) {
+      return assessmentRecommendations;
     }
 
-    const rankedComponents = Object.entries(componentIds)
-      .map(([category, componentId]) => {
-        const summary = progressSummaries.find(
-          (item) => item.componentId === componentId,
-        );
+    const practicedComponents = progressSummaries
+      .filter((summary) => summary.exercisesCompleted > 0)
+      .map((summary) => ({
+        componentId: summary.componentId,
+        scorePct: summary.averageRecentScorePct,
+      }));
+    const progressRecommendation = getWeakestRecommendationArea(
+      createRecommendationAreas(practicedComponents),
+    );
 
-        return {
-          category,
-          score: clampPercentage(
-            summary?.averageRecentScorePct ?? 0,
-          ),
-          completed: summary?.exercisesCompleted ?? 0,
-        };
-      })
-      .sort((a, b) => {
-        if (a.completed > 0 && b.completed === 0) {
-          return -1;
-        }
-
-        if (a.completed === 0 && b.completed > 0) {
-          return 1;
-        }
-
-        if (a.completed > 0 && b.completed > 0) {
-          return a.score - b.score;
-        }
-
-        return 0;
-      });
-
-    const recommendations: Exercise[] = [];
-
-    for (const component of rankedComponents) {
-      const exercise = exercises.find(
-        (item) => item.category === component.category,
-      );
-
-      if (exercise) {
-        recommendations.push(exercise);
-      }
-
-      if (recommendations.length >= 5) {
-        break;
-      }
+    if (progressRecommendation) {
+      return progressRecommendation.exercises.map(toExercise);
     }
 
-    for (const component of rankedComponents) {
-      if (recommendations.length >= 3) {
-        break;
-      }
-
-      const remainingExercises = exercises.filter(
-        (exercise) =>
-          exercise.category === component.category &&
-          !recommendations.some(
-            (recommended) =>
-              recommended.name === exercise.name,
-          ),
-      );
-
-      for (const exercise of remainingExercises) {
-        recommendations.push(exercise);
-
-        if (recommendations.length >= 3) {
-          break;
-        }
-      }
-    }
-
-    return recommendations.slice(0, 5);
-  }, [progressSummaries, recommendationsLoading]);
+    return fallbackRecommendations;
+  }, [assessmentRecommendations, progressSummaries]);
 
   const handleExercisePress = (exercise: Exercise) => {
     if (exercise.mode === 'free') {
@@ -464,8 +485,16 @@ export default function ExercisesScreen() {
 
             <Text style={exerciseStyles.recommendedSubtitle}>
               {recommendationsLoading
-                ? 'Loading your exercise scores...'
-                : 'Based on your component scores'}
+                ? 'Loading your assessment scores...'
+                : assessmentCount === 2
+                  ? 'Based on both recent assessments'
+                  : assessmentCount === 1
+                    ? 'Based on your latest assessment'
+                    : progressSummaries.some(
+                        (summary) => summary.exercisesCompleted > 0,
+                      )
+                      ? 'Based on your recent exercise scores'
+                      : 'Starter exercises across all five components'}
             </Text>
           </View>
         </View>

@@ -1,72 +1,70 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+useCallback,
+useEffect,
+useMemo,
+useRef,
+useState,
 } from 'react';
 import { BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 
 import {
-    ExerciseNoAudioModal,
-    ExerciseQuitModal,
+ExerciseNoAudioModal,
+ExerciseQuitModal,
 } from '@/components/ExerciseModals';
 import { AgilitySequenceGuide } from '@/components/SharedAgilityComponent';
 import {
-    COLORS,
-    EXERCISE_COUNTDOWN_SECONDS,
-    EXERCISE_MAX_RECORDING_SECONDS
+COLORS,
+EXERCISE_COUNTDOWN_SECONDS,
+EXERCISE_MAX_RECORDING_SECONDS
 } from '@/constants/appConstants';
 import { exerciseStyles } from '@/constants/exerciseStyles';
 import {
-    ARPEGGIO_SPEED_DRILL_PARAMS,
-    type Tier,
+ARPEGGIO_SPEED_DRILL_PARAMS,
+type Tier,
 } from '@/constants/params';
 import {
-    useAudioRecorder,
-    type LiveAudioFrame,
+useAudioRecorder,
+type LiveAudioFrame,
 } from '@/hooks/useAudioRecorder';
-import { usePhaseState } from '@/hooks/usePhaseState';
 import { useMountedRefLifecycle } from '@/hooks/useMountedRefLifecycle';
-import type { StandardExercisePhase } from '@/types/exercises';
+import { usePhaseState } from '@/hooks/usePhaseState';
 import ExerciseScreen, {
-    ExerciseCountdownScreen,
-    ExerciseListeningScreen,
-    ExercisePreparingScreen,
-    ExerciseProcessingScreen,
-    ExerciseRecordingScreen,
-    ExerciseRepetitionBreakdown,
+ExerciseCountdownScreen,
+ExerciseListeningScreen,
+ExercisePreparingScreen,
+ExerciseProcessingScreen,
+ExerciseRecordingScreen,
+ExerciseRepetitionBreakdown,
 } from '@/screens/exercises/ExerciseScreen';
 import { generateArpeggioSpeedDrillParams } from '@/services/adaptiveDifficultyScaling/parameterGenerator';
 import {
-    getLatestAssessment,
-    getRecentAssessments,
+getLatestAssessment,
+getRecentAssessments,
 } from '@/services/assessment/assessmentRepository';
 import { auth } from '@/services/firebase/config';
 import { measureArpeggioSpeed } from '@/services/measurement/agility/arpeggioSpeedDrill';
 import { saveCompletedExercise } from '@/services/progress/exerciseProgressService';
 import {
-    fetchComponentProgress,
-    fetchExerciseRecords,
+fetchComponentProgress,
+fetchExerciseRecords,
 } from '@/services/progress/progressRepo';
 import { scoreArpeggioSpeed } from '@/services/scoring/agility/arpeggioSpeedDrill';
-import { sleep } from '@/utils/utils';
-import { hasSufficientRecordedSignal } from '@/utils/utils';
-import { average } from '@/utils/utils';
+import type { StandardExercisePhase } from '@/types/exercises';
 import {
-    AGILITY_NOTE_START_DELAY_MS,
-    getActiveSequenceNoteIndex,
-    playNoteSequence,
+AGILITY_NOTE_START_DELAY_MS,
+getActiveSequenceNoteIndex,
+playNoteSequence,
 } from '@/utils/music/notePlayer';
 import {
-    frequencyToMidi,
-    frequencyToNoteName,
-    getSemitoneDistance,
-    isValidVocalRange,
-    midiToFrequency,
+frequencyToMidi,
+frequencyToNoteName,
+getSemitoneDistance,
+isValidVocalRange,
+midiToFrequency,
 } from '@/utils/music/notes';
+import { average, hasSufficientRecordedSignal, sleep } from '@/utils/utils';
 
 type Phase = StandardExercisePhase;
 
