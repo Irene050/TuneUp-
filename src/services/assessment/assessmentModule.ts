@@ -2,6 +2,7 @@ import {
   calcLiveStability,
   filterByClarity,
   trackPitchOverTime,
+  trackPitchOverTimeAsync,
 } from '@/utils/dsp/pitch';
 
 import {
@@ -26,7 +27,7 @@ import {
 import {
   calcTransitionSpeed,
   extractAgilityNotes,
-  extractAgilityPitchFrames,
+  extractAgilityPitchFramesAsync,
 } from '@/utils/dsp/agility';
 
 import {
@@ -47,8 +48,6 @@ export type ComponentId =
   | 'tone'
   | 'volume'
   | 'agility';
-
-export type AssessmentType = 'initial' | 'followUp';
 
 export interface ComponentScore {
   componentId: ComponentId;
@@ -298,11 +297,11 @@ export function measureBreathControl(
   return score;
 }
 
-function measurePitch(
+async function measurePitch(
   samples: Float32Array,
   sampleRate: number,
   targetFrequency: number,
-): number {
+): Promise<number> {
   if (
     !isValidSampleRate(sampleRate) ||
     samples.length === 0 ||
@@ -311,10 +310,14 @@ function measurePitch(
     return 0;
   }
 
-  let frames: ReturnType<typeof trackPitchOverTime>;
+  let frames: Awaited<ReturnType<typeof trackPitchOverTimeAsync>>;
 
   try {
-    frames = trackPitchOverTime(samples, 30, sampleRate);
+    frames = await trackPitchOverTimeAsync(
+      samples,
+      30,
+      sampleRate,
+    );
   } catch {
     return 0;
   }
@@ -365,10 +368,10 @@ function measurePitch(
   return score;
 }
 
-function measureTone(
+async function measureTone(
   samples: Float32Array,
   sampleRate: number,
-): number {
+): Promise<number> {
   if (
     !isValidSampleRate(sampleRate) ||
     samples.length === 0
@@ -383,12 +386,18 @@ function measureTone(
   }
 
   const centroids: number[] = [];
+  let batchStartedAt = Date.now();
 
   for (
     let i = 0;
     i + frameSize <= samples.length;
     i += frameSize
   ) {
+    if (Date.now() - batchStartedAt >= 12) {
+      await yieldToEventLoop();
+      batchStartedAt = Date.now();
+    }
+
     const frame = samples.subarray(i, i + frameSize);
 
     if (frame.length < 2) {
@@ -691,11 +700,11 @@ function alignAgilityNotes(
   return matchedIndices;
 }
 
-function measureAgility(
+async function measureAgility(
   samples: Float32Array,
   sampleRate: number,
   targetNotes: number[],
-): number {
+): Promise<number> {
   if (
     !isValidSampleRate(sampleRate) ||
     samples.length === 0 ||
@@ -704,14 +713,16 @@ function measureAgility(
     return 0;
   }
 
-  let frames: ReturnType<typeof extractAgilityPitchFrames>;
+  let frames: Awaited<
+    ReturnType<typeof extractAgilityPitchFramesAsync>
+  >;
 
   try {
-    frames = extractAgilityPitchFrames(
+    frames = await extractAgilityPitchFramesAsync(
       samples,
       sampleRate,
       2048,
-      512,
+      2048,
       {
         minRms: MIN_VOCAL_RMS,
         minCorrelation: 0.3,
@@ -1501,12 +1512,11 @@ export function detectVocalRangeFromHums(
   });
 }
 
-function safeMetric(
-  name: string,
-  calculate: () => number,
-): number {
+async function safeMetric(
+  calculate: () => number | Promise<number>,
+): Promise<number> {
   try {
-    const score = calculate();
+    const score = await calculate();
 
     if (!Number.isFinite(score)) {
       return 0;
@@ -1518,9 +1528,59 @@ function safeMetric(
   }
 }
 
+function yieldToEventLoop(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+export async function calculateAssessmentComponentScore(
+  componentId: ComponentId,
+  samples: Float32Array,
+  sampleRate: number,
+  vocalRange: VocalRange,
+): Promise<ComponentScore> {
+  if (!isValidSampleRate(sampleRate)) {
+    throw new Error('Invalid audio sample rate.');
+  }
+
+  const targetNotes = computeTargetNotes(
+    vocalRange.lowHz,
+    vocalRange.highHz,
+  );
+
+  const scorePct = await safeMetric(async () => {
+    switch (componentId) {
+      case 'breathControl':
+        return measureBreathControl(
+          samples,
+          sampleRate,
+          ASSESSMENT_DURATION.breathControl,
+        );
+      case 'pitch':
+        return measurePitch(
+          samples,
+          sampleRate,
+          targetNotes.rootHz,
+        );
+      case 'tone':
+        return measureTone(samples, sampleRate);
+      case 'volume':
+        return measureVolume(samples, sampleRate);
+      case 'agility':
+        return measureAgility(
+          samples,
+          sampleRate,
+          targetNotes.agilityRun,
+        );
+    }
+  });
+
+  return { componentId, scorePct };
+}
+
 export async function runAssessment(
   audio: AssessmentAudioBundle,
   precomputedRange?: VocalRange,
+  precomputedScores?: Partial<Record<ComponentId, number>>,
 ): Promise<AssessmentResult> {
   console.log('🧪 RUNNING VOICE ASSESSMENT...');
 
@@ -1532,51 +1592,45 @@ export async function runAssessment(
     throw new Error('Invalid audio sample rate.');
   }
 
+  await yieldToEventLoop();
+
   const vocalRange = precomputedRange ?? getVocalRange(audio);
 
-  const targetNotes = computeTargetNotes(
-    vocalRange.lowHz,
-    vocalRange.highHz,
-  );
+  const getScore = async (
+    componentId: ComponentId,
+    samples: Float32Array,
+  ): Promise<number> => {
+    const savedScore = precomputedScores?.[componentId];
 
-  const breathScore = safeMetric(
-    'Breath control',
-    () =>
-      measureBreathControl(
-        audio.breathSamples,
+    if (
+      typeof savedScore === 'number' &&
+      Number.isFinite(savedScore)
+    ) {
+      return clampPercentage(savedScore);
+    }
+
+    return (
+      await calculateAssessmentComponentScore(
+        componentId,
+        samples,
         audio.sampleRate,
-        ASSESSMENT_DURATION.breathControl,
-      ),
-  );
+        vocalRange,
+      )
+    ).scorePct;
+  };
 
-  const pitchScore = safeMetric(
-    'Pitch',
-    () =>
-      measurePitch(
-        audio.pitchSamples,
-        audio.sampleRate,
-        targetNotes.rootHz,
-      ),
+  const breathScore = await getScore(
+    'breathControl',
+    audio.breathSamples,
   );
+  const pitchScore = await getScore('pitch', audio.pitchSamples);
+  const toneScore = await getScore('tone', audio.toneSamples);
 
-  const toneScore = safeMetric(
-    'Tone',
-    () => measureTone(audio.toneSamples, audio.sampleRate),
-  );
-
-  const volumeScore = safeMetric(
-    'Volume',
-    () => measureVolume(audio.volumeSamples, audio.sampleRate),
-  );
-
-  const agilityScore = safeMetric(
-    'Agility',
-    () =>
-      measureAgility(
-        audio.agilitySamples,
-        audio.sampleRate,
-        targetNotes.agilityRun,
-      ),
+  await yieldToEventLoop();
+  const volumeScore = await getScore('volume', audio.volumeSamples);
+  const agilityScore = await getScore(
+    'agility',
+    audio.agilitySamples,
   );
 
   console.log('🧪 Assessment scores:', {
@@ -1613,34 +1667,5 @@ export async function runAssessment(
 
   console.log('✅ VOICE ASSESSMENT COMPLETE', result);
 
-  return result;
-}
-
-export function compareAssessments(
-  previous: AssessmentResult,
-  current: AssessmentResult,
-): Record<ComponentId, number> {
-  if (!previous || !current) {
-    throw new Error(
-      'Both previous and current assessment results are required.',
-    );
-  }
-
-  const result = {} as Record<ComponentId, number>;
-
-  for (const currentScore of current.scores) {
-    const previousScore = previous.scores.find(
-      score => score.componentId === currentScore.componentId,
-    );
-
-    if (!previousScore) {
-      throw new Error(
-        `Previous assessment is missing the ${currentScore.componentId} component score.`,
-      );
-    }
-
-    result[currentScore.componentId] =
-      currentScore.scorePct - previousScore.scorePct;
-  }
   return result;
 }

@@ -94,80 +94,116 @@ export function filterByClarity(
   );
 }
 
-  export function trackPitchOverTime(
-    samples: Float32Array,
-    frameSizeMs: number,
-    sampleRate: number,
-  ): PitchFrame[] {
-    if (
-      !Number.isFinite(sampleRate) ||
-      sampleRate <= 0 ||
-      !Number.isFinite(frameSizeMs) ||
-      frameSizeMs <= 0 ||
-      samples.length < PITCH_FRAME_SIZE
-    ) {
-      return [];
-    }
-
-    const hopSize = Math.max(
-      1,
-      Math.floor((frameSizeMs / 1000) * sampleRate),
+function analyzeTrackedPitchFrame(
+  chunk: Float32Array,
+  timestamp: number,
+  sampleRate: number,
+): PitchFrame {
+  try {
+    const [frequency, clarity] = detector.findPitch(
+      chunk,
+      sampleRate,
     );
 
-    const frames: PitchFrame[] = [];
+    const validClarity =
+      Number.isFinite(clarity) &&
+      clarity >= MIN_TRACKING_CLARITY;
 
-    for (
-      let i = 0;
-      i + PITCH_FRAME_SIZE <= samples.length;
-      i += hopSize
-    ) {
-      const chunk = samples.subarray(
-        i,
-        i + PITCH_FRAME_SIZE,
-      );
+    const validFrequency =
+      Number.isFinite(frequency) &&
+      frequency >= 60 &&
+      frequency <= 1500;
 
-      const timestamp =
-        (i + PITCH_FRAME_SIZE / 2) / sampleRate;
+    return {
+      frequency:
+        validFrequency && validClarity
+          ? frequency
+          : 0,
+      clarity: Number.isFinite(clarity)
+        ? Math.max(0, Math.min(1, clarity))
+        : 0,
+      timestamp,
+    };
+  } catch (error) {
+    console.warn(
+      '[Pitch Tracking] Frame analysis failed:',
+      error,
+    );
 
-      try {
-        const [frequency, clarity] =
-          detector.findPitch(chunk, sampleRate);
+    return {
+      frequency: 0,
+      clarity: 0,
+      timestamp,
+    };
+  }
+}
 
-        const validClarity =
-          Number.isFinite(clarity) &&
-          clarity >= MIN_TRACKING_CLARITY;
+function* iterateTrackedPitchFrames(
+  samples: Float32Array,
+  frameSizeMs: number,
+  sampleRate: number,
+): Generator<PitchFrame> {
+  if (
+    !Number.isFinite(sampleRate) ||
+    sampleRate <= 0 ||
+    !Number.isFinite(frameSizeMs) ||
+    frameSizeMs <= 0 ||
+    samples.length < PITCH_FRAME_SIZE
+  ) {
+    return;
+  }
 
-        const validFrequency =
-          Number.isFinite(frequency) &&
-          frequency >= 60 &&
-          frequency <= 1500;
+  const hopSize = Math.max(
+    1,
+    Math.floor((frameSizeMs / 1000) * sampleRate),
+  );
 
-        frames.push({
-          frequency:
-            validFrequency && validClarity
-              ? frequency
-              : 0,
-          clarity: Number.isFinite(clarity)
-            ? Math.max(0, Math.min(1, clarity))
-            : 0,
-          timestamp,
-        });
-      } catch (error) {
-        console.warn(
-          '[Pitch Tracking] Frame analysis failed:',
-          error,
-        );
+  for (
+    let i = 0;
+    i + PITCH_FRAME_SIZE <= samples.length;
+    i += hopSize
+  ) {
+    yield analyzeTrackedPitchFrame(
+      samples.subarray(i, i + PITCH_FRAME_SIZE),
+      (i + PITCH_FRAME_SIZE / 2) / sampleRate,
+      sampleRate,
+    );
+  }
+}
 
-        frames.push({
-          frequency: 0,
-          clarity: 0,
-          timestamp,
-        });
-      }
+export function trackPitchOverTime(
+  samples: Float32Array,
+  frameSizeMs: number,
+  sampleRate: number,
+): PitchFrame[] {
+  return Array.from(
+    iterateTrackedPitchFrames(samples, frameSizeMs, sampleRate),
+  );
+}
+
+export async function trackPitchOverTimeAsync(
+  samples: Float32Array,
+  frameSizeMs: number,
+  sampleRate: number,
+): Promise<PitchFrame[]> {
+  const frames: PitchFrame[] = [];
+  let batchStartedAt = Date.now();
+
+  for (const frame of iterateTrackedPitchFrames(
+    samples,
+    frameSizeMs,
+    sampleRate,
+  )) {
+    if (Date.now() - batchStartedAt >= 12) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      batchStartedAt = Date.now();
     }
 
-    return frames;
+    frames.push(frame);
   }
+
+  return frames;
+}
 
 export function calcPitchAccuracy(
   detectedFreq: number,

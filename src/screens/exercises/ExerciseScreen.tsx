@@ -583,21 +583,6 @@ export function MetricCard(props: MetricCardProps) {
   );
 }
 
-export function Metric({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={exerciseStyles.metric}>
-      <Text style={exerciseStyles.scoreRowLabel}>{label}</Text>
-      <Text style={exerciseStyles.metricValue_Exercise}>{value}</Text>
-    </View>
-  );
-}
-
 export function ResultStat({
   label,
   value,

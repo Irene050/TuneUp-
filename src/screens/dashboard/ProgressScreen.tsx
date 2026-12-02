@@ -87,6 +87,18 @@ const periods: { value: ProgressPeriod; label: string }[] = [
   { value: 'monthly', label: 'Monthly' },
 ];
 
+const singingAssessmentMetrics: {
+  scoreKey:
+    | 'pitchAccuracy'
+    | 'pitchStability'
+    | 'vocalConsistency';
+  label: string;
+}[] = [
+  { scoreKey: 'pitchAccuracy', label: 'Pitch Accuracy' },
+  { scoreKey: 'pitchStability', label: 'Pitch Stability' },
+  { scoreKey: 'vocalConsistency', label: 'Vocal Consistency' },
+];
+
 function formatAssessmentDate(timestamp: number): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) {
     return 'Date unavailable';
@@ -669,7 +681,7 @@ export default function ProgressScreen() {
           <Text style={exerciseStyles.sectionTitle_Progress}>Singing Assessment</Text>
 
           <Text style={exerciseStyles.sectionSubtitle}>
-            Your latest singing performance and component scores.
+            Your latest singing performance and key singing metrics.
           </Text>
         </View>
 
@@ -737,16 +749,14 @@ export default function ProgressScreen() {
             </View>
 
             <View style={exerciseStyles.assessmentScoresCard}>
-              {latestSingingAssessment.scores.map(
-                (metric, index, metrics) => {
-                  const score = clampPercentage(metric.scorePct);
-                  const component = components.find(
-                    item => item.id === metric.componentId,
-                  );
+              {singingAssessmentMetrics.map(
+                ({ scoreKey, label }, index, metrics) => {
+                  const score = latestSingingAssessment[scoreKey];
+                  const progress = Math.max(0, Math.min(100, score));
 
                   return (
                     <View
-                      key={metric.componentId}
+                      key={scoreKey}
                       style={[
                         exerciseStyles.assessmentScoreItem,
                         index === metrics.length - 1 &&
@@ -755,11 +765,11 @@ export default function ProgressScreen() {
                     >
                       <View style={exerciseStyles.componentHeader}>
                         <Text style={exerciseStyles.componentName}>
-                          {component?.name ?? metric.componentId}
+                          {label}
                         </Text>
 
                         <Text style={exerciseStyles.componentScore}>
-                          {score}%
+                          {score.toFixed(1)}%
                         </Text>
                       </View>
 
@@ -767,7 +777,7 @@ export default function ProgressScreen() {
                         <View
                           style={[
                             exerciseStyles.progressFill_Assessment,
-                            { width: `${score}%` },
+                            { width: `${progress}%` },
                           ]}
                         />
                       </View>
@@ -793,8 +803,8 @@ export default function ProgressScreen() {
 
             <Text style={exerciseStyles.emptyText}>
               Complete the Mary Had a Little Lamb singing assessment
-              to see your Breath Control, Pitch, Tone, Volume, and
-              Agility scores here.
+              to see your Pitch Accuracy, Pitch Stability, and Vocal
+              Consistency scores here.
             </Text>
           </View>
         )}

@@ -898,7 +898,7 @@ export default function SingingAssessmentScreen() {
           title="Singing Assessment"
           countdown={countdown}
           promptTitle="Get ready to sing"
-          prompt="Sing Mary Had a Little Lamb with the beat, focusing on steady notes and smooth transitions."
+          prompt="Sing Mary Had a Little Lamb while following the steady beat. Rhythm is not part of your score."
           onBack={requestQuitAssessment}
         />
 
@@ -1100,7 +1100,7 @@ export default function SingingAssessmentScreen() {
         <ExerciseProcessingScreen
           icon="analytics"
           title="Analyzing Your Singing"
-          message="Checking breath control, pitch, tone, volume, and agility..."
+          message="Checking your pitch accuracy, pitch stability, and vocal consistency."
         >
         </ExerciseProcessingScreen>
 
@@ -1145,14 +1145,17 @@ export default function SingingAssessmentScreen() {
             <ScoreRow
               label="Pitch Accuracy"
               score={result.pitchAccuracy}
+              weight="80% of score"
             />
             <ScoreRow
               label="Pitch Stability"
               score={result.pitchStability}
+              weight="20% of score"
             />
             <ScoreRow
               label="Vocal Consistency"
               score={result.vocalConsistency}
+              weight="Recording indicator"
             />
           </View>
 
@@ -1172,6 +1175,12 @@ export default function SingingAssessmentScreen() {
                 <Text style={exerciseStyles.feedbackText}>{item}</Text>
               </View>
             ))}
+
+            <Text style={exerciseStyles.disclaimer}>
+              Vocal consistency uses relative microphone-level measurements.
+              It is not calibrated sound-pressure level (dB SPL) or a direct
+              measure of vocal technique.
+            </Text>
           </View>
 
           <AssessmentExerciseRecommendations
@@ -1221,8 +1230,8 @@ export default function SingingAssessmentScreen() {
 
           <Text style={exerciseStyles.bodyText}>
             Sing “Mary Had a Little Lamb” while following a steady beat.
-            The beat guides your timing; focus on sustaining each note and
-            moving smoothly to the next.
+            The beat is there to guide you; your rhythm will not affect
+            your score.
           </Text>
 
           <View style={exerciseStyles.lyricsCard}>
@@ -1251,9 +1260,8 @@ export default function SingingAssessmentScreen() {
           <View style={exerciseStyles.infoRow_SingingAssessment}>
             <Ionicons name="analytics-outline" size={19} color={COLORS.brown} />
             <Text style={exerciseStyles.infoText_SingingAssessment}>
-              Your score covers Breath Control, Pitch, Tone, Volume, and
-              Agility. Tone uses pitch steadiness as an estimate; Volume uses
-              relative microphone level.
+              Your score uses pitch accuracy, pitch stability, and vocal
+              consistency.
             </Text>
           </View>
 
@@ -1320,15 +1328,18 @@ export default function SingingAssessmentScreen() {
 function ScoreRow({
   label,
   score,
+  weight,
 }: {
   label: string;
   score: number;
+  weight: string;
 }) {
   return (
     <View style={exerciseStyles.scoreRow_SingingAssessment}>
       <View style={exerciseStyles.scoreRowHeader_SingingAssessment}>
         <View style={exerciseStyles.infoText}>
           <Text style={exerciseStyles.cardTitle}>{label}</Text>
+          <Text style={exerciseStyles.repResultDetails}>{weight}</Text>
         </View>
 
         <Text style={exerciseStyles.resultDetailValue}>{score.toFixed(1)}%</Text>

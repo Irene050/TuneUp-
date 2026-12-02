@@ -2835,7 +2835,7 @@ export const exerciseStyles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: COLORS.gray,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
   },
   modalCard_Profile: {
     backgroundColor: COLORS.white,
@@ -2983,7 +2983,7 @@ export const exerciseStyles = StyleSheet.create({
   },
   deleteBackdrop: {
     flex: 1,
-    backgroundColor: COLORS.gray,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
@@ -4807,14 +4807,6 @@ export const exerciseStyles = StyleSheet.create({
     ...textStyleBases.boldBrownText,
     fontSize: 19,
     marginTop: 2,
-  },
-  metric: {
-    width: '47%',
-  },
-  metricValue_Exercise: {
-    marginTop: 2,
-    ...textStyleBases.semiBoldBrownText,
-    fontSize: 14,
   },
   resultStatLabel_Exercise: {
     marginTop: 3,

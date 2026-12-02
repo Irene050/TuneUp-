@@ -104,12 +104,10 @@ function RecordingScreen({
   elapsedSeconds,
   durationSeconds,
   liveAudioFrame,
-  isRecording,
 }: {
   elapsedSeconds: number;
   durationSeconds: number;
   liveAudioFrame: LiveAudioFrame | null;
-  isRecording: boolean;
 }) {
   const progress =
     durationSeconds > 0
@@ -1074,7 +1072,6 @@ export default function SteadyToneHoldingScreen({
           elapsedSeconds={elapsedSeconds}
           durationSeconds={params.durationSec}
           liveAudioFrame={liveAudioFrame}
-          isRecording={isRecording}
         />
         {quitModal}
       </>

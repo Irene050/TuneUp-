@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 
 import {
+  combineSingingAssessmentMetrics,
   SINGING_ASSESSMENT_BPM,
   type SingingAssessmentResult,
 } from '@/services/assessment/singingAssessment';
@@ -150,14 +151,32 @@ function toSavedSingingAssessment(
           : []),
       ];
 
+  const scoreFor = (
+    componentId: ComponentId,
+    fallback: unknown,
+  ): number =>
+    scores.find(score => score.componentId === componentId)?.scorePct ??
+    safeNumber(fallback);
+
+  const breathControl = scoreFor(
+    'breathControl',
+    data.breathControl,
+  );
+  const pitchAccuracy = scoreFor('pitch', data.pitchAccuracy);
+  const toneScore = scoreFor('tone', data.pitchStability);
+  const rawVocalConsistency = scoreFor('volume', data.vocalConsistency);
+  const metrics = combineSingingAssessmentMetrics({
+    pitchAccuracy,
+    pitchStability: toneScore,
+    vocalConsistency: rawVocalConsistency,
+    breathControl,
+  });
+
   return {
     id: documentSnapshot.id,
-    overallScore: safeNumber(data.overallScore),
+    ...metrics,
     scores,
-    breathControl: safeNumber(data.breathControl),
-    pitchAccuracy: safeNumber(data.pitchAccuracy),
-    pitchStability: safeNumber(data.pitchStability),
-    vocalConsistency: safeNumber(data.vocalConsistency),
+    breathControl,
     agility: safeNumber(data.agility),
     voicedFrameCount: safeNumber(data.voicedFrameCount),
     detectedNoteCount: safeNumber(data.detectedNoteCount),

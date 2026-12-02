@@ -1,12 +1,6 @@
 import { fftComplex } from '@/utils/dsp/fft';
 import { frequencyToMidi } from '@/utils/music/notes';
 
-export interface PitchTransition {
-  fromFreq: number;
-  toFreq: number;
-  timestamp: number;
-}
-
 export interface AgilityPitchOptions {
   minFrequency?: number;
   maxFrequency?: number;
@@ -280,13 +274,13 @@ function detectPitchAutocorrelationWithWorkspace(
     : null;
 }
 
-export function extractAgilityPitchFrames(
+function* iterateAgilityPitchFrames(
   samples: Float32Array,
   sampleRate: number,
   frameSize = 2048,
   hopSize = 1024,
   options: AgilityPitchOptions = {},
-): AgilityPitchFrame[] {
+): Generator<AgilityPitchFrame | null> {
   if (
     !Number.isFinite(sampleRate) ||
     sampleRate <= 0 ||
@@ -296,11 +290,10 @@ export function extractAgilityPitchFrames(
     hopSize < 1 ||
     samples.length < frameSize
   ) {
-    return [];
+    return;
   }
 
   const workspace = createPitchDetectionWorkspace(frameSize);
-  const frames: AgilityPitchFrame[] = [];
 
   for (
     let start = 0;
@@ -320,13 +313,66 @@ export function extractAgilityPitchFrames(
     );
 
     if (frequency === null) {
+      yield null;
       continue;
     }
 
-    frames.push({
+    yield {
       frequency,
       timestamp: (start / sampleRate) * 1000,
-    });
+    };
+  }
+}
+
+export function extractAgilityPitchFrames(
+  samples: Float32Array,
+  sampleRate: number,
+  frameSize = 2048,
+  hopSize = 1024,
+  options: AgilityPitchOptions = {},
+): AgilityPitchFrame[] {
+  const frames: AgilityPitchFrame[] = [];
+
+  for (const frame of iterateAgilityPitchFrames(
+    samples,
+    sampleRate,
+    frameSize,
+    hopSize,
+    options,
+  )) {
+    if (frame !== null) {
+      frames.push(frame);
+    }
+  }
+
+  return frames;
+}
+
+export async function extractAgilityPitchFramesAsync(
+  samples: Float32Array,
+  sampleRate: number,
+  frameSize = 2048,
+  hopSize = 1024,
+  options: AgilityPitchOptions = {},
+): Promise<AgilityPitchFrame[]> {
+  const frames: AgilityPitchFrame[] = [];
+  let batchStartedAt = Date.now();
+
+  for (const frame of iterateAgilityPitchFrames(
+    samples,
+    sampleRate,
+    frameSize,
+    hopSize,
+    options,
+  )) {
+    if (Date.now() - batchStartedAt >= 12) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      batchStartedAt = Date.now();
+    }
+
+    if (frame !== null) {
+      frames.push(frame);
+    }
   }
 
   return frames;

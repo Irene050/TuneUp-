@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -25,7 +25,9 @@ import { usePhaseState } from '@/hooks/usePhaseState';
 import {
   ASSESSMENT_DURATION,
   type AssessmentAudioBundle,
+  type ComponentId,
   type AssessmentResult,
+  calculateAssessmentComponentScore,
   checkRecordingLevel,
   computeTargetNotes,
   detectVocalRangeFromHums,
@@ -233,7 +235,17 @@ function getStepReferenceNotes(
   }
 }
 
-export default function AssessmentScreen() {
+export default function AssessmentScreen({
+  onScoresReady,
+  onNavigateToTab,
+  isActive = true,
+}: {
+  onScoresReady?: () => void;
+  onNavigateToTab?: (
+    tab: 'index' | 'exercises' | 'assessment',
+  ) => void;
+  isActive?: boolean;
+} = {}) {
   const { phase, setPhase } =
     usePhaseState<AssessmentStep>('instructions');
   const [completedStep, setCompletedStep] =
@@ -270,12 +282,9 @@ export default function AssessmentScreen() {
   const processingRef = useRef(false);
   const backgroundNavigationRef = useRef(false);
   const currentResultRef = useRef<AssessmentResult | null>(null);
-
-  useFocusEffect(
-    useCallback(() => {
-      backgroundNavigationRef.current = false;
-    }, []),
-  );
+  const componentScorePromisesRef = useRef<
+    Partial<Record<ComponentId, Promise<number | null>>>
+  >({});
 
   const targetNotes = useMemo(() => {
     if (!vocalRange) {
@@ -287,11 +296,29 @@ export default function AssessmentScreen() {
 
   const needsReferenceNote = NOTE_GUIDED_STEPS.includes(phase);
   const isAssessmentInProgress =
-    phase !== 'instructions' && phase !== 'results';
+    isActive && phase !== 'instructions' && phase !== 'results';
 
   useEffect(() => {
     setHasPlayedNote(false);
   }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'stepComplete' || completedStep !== 'agility') {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      processingRef.current = false;
+      setPhase('processing');
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [completedStep, phase, setPhase]);
+
+  useEffect(() => {
+    backgroundNavigationRef.current =
+      !isActive && phase === 'processing';
+  }, [isActive, phase]);
 
   const clearRecordingTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -502,10 +529,44 @@ export default function AssessmentScreen() {
         return;
       }
 
+      const componentId =
+        recordedStep === 'breathControl' ||
+        recordedStep === 'pitch' ||
+        recordedStep === 'tone' ||
+        recordedStep === 'volume' ||
+        recordedStep === 'agility'
+          ? recordedStep
+          : null;
+
+      if (componentId && vocalRange) {
+        componentScorePromisesRef.current[componentId] =
+          calculateAssessmentComponentScore(
+            componentId,
+            samples,
+            sampleRate,
+            vocalRange,
+          )
+            .then(({ scorePct }) => scorePct)
+            .catch(scoreError => {
+              console.error(
+                `Failed to score ${COMPONENT_NAMES[componentId]}:`,
+                scoreError,
+              );
+
+              if (!quittingRef.current) {
+                setErrorMessage(
+                  `Unable to calculate the ${COMPONENT_NAMES[componentId]} score. It will be retried when the assessment finishes.`,
+                );
+              }
+
+              return null;
+            });
+      }
+
       setCompletedStep(recordedStep as CompletedStep);
       setPhase('stepComplete');
     },
-    [clearRecordingTimer, moveToNextStep],
+    [clearRecordingTimer, moveToNextStep, vocalRange],
   );
 
   const {
@@ -526,6 +587,7 @@ export default function AssessmentScreen() {
       return;
     }
 
+    componentScorePromisesRef.current = {};
     setErrorMessage(message);
     setCompletedStep(null);
 
@@ -803,6 +865,7 @@ export default function AssessmentScreen() {
       agilityCompletionTriggeredRef.current = false;
 
       setSections({});
+      componentScorePromisesRef.current = {};
       setVocalRange(null);
       setResult(null);
       setErrorMessage(null);
@@ -931,10 +994,32 @@ export default function AssessmentScreen() {
       }
 
       const audio = createAssessmentBundle();
+      const precomputedScores: Partial<Record<ComponentId, number>> =
+        {};
+
+      for (const componentId of [
+        'breathControl',
+        'pitch',
+        'tone',
+        'volume',
+        'agility',
+      ] as const) {
+        const scorePromise =
+          componentScorePromisesRef.current[componentId];
+
+        if (scorePromise) {
+          const score = await scorePromise;
+
+          if (score !== null) {
+            precomputedScores[componentId] = score;
+          }
+        }
+      }
 
       const assessmentResult = await runAssessment(
         audio,
         vocalRange ?? undefined,
+        precomputedScores,
       );
 
       if (quittingRef.current) {
@@ -943,6 +1028,9 @@ export default function AssessmentScreen() {
 
       setResult(assessmentResult);
       currentResultRef.current = assessmentResult;
+      if (backgroundNavigationRef.current) {
+        onScoresReady?.();
+      }
       setPhase('results');
 
       void saveAssessment(assessmentResult)
@@ -976,6 +1064,7 @@ export default function AssessmentScreen() {
       );
 
       setSections({});
+      componentScorePromisesRef.current = {};
       setVocalRange(null);
       setResult(null);
       currentResultRef.current = null;
@@ -986,10 +1075,20 @@ export default function AssessmentScreen() {
 
       if (backgroundNavigationRef.current) {
         backgroundNavigationRef.current = false;
-        router.back();
+        if (onNavigateToTab) {
+          onNavigateToTab('assessment');
+        } else {
+          router.setParams({ tab: 'assessment' });
+        }
       }
     }
-  }, [sections, vocalRange, createAssessmentBundle]);
+  }, [
+    sections,
+    vocalRange,
+    createAssessmentBundle,
+    onNavigateToTab,
+    onScoresReady,
+  ]);
 
   useEffect(() => {
     if (phase !== 'processing') {
@@ -1017,6 +1116,7 @@ export default function AssessmentScreen() {
     backgroundNavigationRef.current = false;
 
     setSections({});
+    componentScorePromisesRef.current = {};
     setVocalRange(null);
     setResult(null);
     currentResultRef.current = null;
@@ -1069,18 +1169,40 @@ export default function AssessmentScreen() {
           style={exerciseStyles.humProcessingSpinner}
         />
 
-        <Text style={exerciseStyles.processingTitle}>Preparing your range...</Text>
+        <Text style={exerciseStyles.processingTitle}>Analyzing Your Hums...</Text>
+        <Text style={exerciseStyles.processingText}>
+          We're listening to your recorded notes to determine your
+          comfortable vocal range.
+        </Text>
       </View>
     );
   }
 
   if (phase === 'stepComplete' && completedStep) {
     const isVocalRangeComplete = completedStep === 'highHum';
-    const isAgilityComplete = completedStep === 'agility';
+    if (completedStep === 'agility') {
+      return (
+        <View style={exerciseStyles.centerScreen}>
+          {quitModal}
+
+          <ActivityIndicator size="large" color={COLORS.brown} />
+          <Text style={exerciseStyles.processingTitle}>
+            Analyzing your voice...
+          </Text>
+          <Text style={exerciseStyles.processingText}>
+            Calculating your vocal scores. Your results will appear here as
+            soon as they are ready.
+          </Text>
+        </View>
+      );
+    }
 
     const completionTitle = isVocalRangeComplete
-      ? 'Vocal range found'
-      : `${getStepTitle(completedStep)} complete`;
+      ? 'Vocal Range Detected!'
+      : `${getStepTitle(completedStep)} Assessment Finished!`;
+    const completionDescription = isVocalRangeComplete
+      ? "Next, we'll assess your breath control."
+      : `Your ${getStepTitle(completedStep).toLowerCase()} recording has been captured. Get ready for the next assessment step.`;
 
     return (
       <View style={exerciseStyles.centerScreen}>
@@ -1091,6 +1213,10 @@ export default function AssessmentScreen() {
         </View>
 
         <Text style={exerciseStyles.completionTitle}>{completionTitle}</Text>
+
+        <Text style={exerciseStyles.completionDescription}>
+          {completionDescription}
+        </Text>
 
         {isVocalRangeComplete && vocalRange && (
           <View style={exerciseStyles.completionRangeCard}>
@@ -1106,7 +1232,9 @@ export default function AssessmentScreen() {
                   {classifyVoice(vocalRange.lowHz, vocalRange.highHz)}
                 </Text>
               </View>
-
+              <Text style={exerciseStyles.completionRangeLabel}>
+                Your Comfortable Vocal Range
+              </Text>
             </View>
           </View>
         )}
@@ -1122,16 +1250,11 @@ export default function AssessmentScreen() {
             const finishedStep = completedStep;
             setCompletedStep(null);
 
-            if (finishedStep === 'agility') {
-              processingRef.current = false;
-              setPhase('processing');
-            } else {
-              moveToNextStep(finishedStep);
-            }
+            moveToNextStep(finishedStep);
           }}
         >
           <Text style={exerciseStyles.startButtonText}>
-            {isAgilityComplete ? 'View Assessment Results' : 'Continue'}
+            Continue
           </Text>
           <Ionicons name="arrow-forward" size={18} color={COLORS.white} />
         </Pressable>
@@ -1147,6 +1270,10 @@ export default function AssessmentScreen() {
         <ActivityIndicator size="large" color={COLORS.brown} />
 
         <Text style={exerciseStyles.processingTitle}>Analyzing your voice...</Text>
+        <Text style={exerciseStyles.processingText}>
+          Calculating your vocal scores. Your results will appear here as soon
+          as they are ready.
+        </Text>
 
         {errorMessage && (
           <View style={exerciseStyles.errorCard_Assessment}>
@@ -1166,6 +1293,10 @@ export default function AssessmentScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Text style={exerciseStyles.title}>Your Vocal Assessment</Text>
+
+          <Text style={exerciseStyles.resultsSubtitle_Assessment}>
+            Here's your current vocal foundation.
+          </Text>
 
         {errorMessage && (
           <View style={exerciseStyles.errorCard_Assessment}>
@@ -1230,7 +1361,6 @@ export default function AssessmentScreen() {
 
         <AssessmentExerciseRecommendations
           areas={createRecommendationAreas(result.scores)}
-          compact
         />
 
         <Pressable style={exerciseStyles.primaryButton_Assessment} onPress={resetAssessment}>
@@ -1313,6 +1443,7 @@ export default function AssessmentScreen() {
             agilityCompletionTriggeredRef.current = false;
 
             setSections({});
+            componentScorePromisesRef.current = {};
             setVocalRange(null);
             setResult(null);
             currentResultRef.current = null;

@@ -19,6 +19,7 @@ export type DashboardTab =
 type DashboardLayoutProps = {
   activeTab: DashboardTab;
   children: ReactNode;
+  onSelectTab?: (tab: DashboardTab) => void;
 };
 
 const tabs = [
@@ -42,6 +43,7 @@ const tabs = [
 export default function DashboardLayout({
   activeTab,
   children,
+  onSelectTab,
 }: DashboardLayoutProps) {
   const insets = useSafeAreaInsets();
   const bottomInset = insets.bottom;
@@ -86,7 +88,13 @@ export default function DashboardLayout({
                 exerciseStyles.dashboardTabButton,
                 centerTab && exerciseStyles.dashboardCenterTabButton,
               ]}
-              onPress={() => router.setParams({ tab: tabItem.name })}
+              onPress={() => {
+                if (onSelectTab) {
+                  onSelectTab(tabItem.name);
+                } else {
+                  router.setParams({ tab: tabItem.name });
+                }
+              }}
             >
             
             {centerTab ? (

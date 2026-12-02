@@ -9,10 +9,11 @@ export const SINGING_ASSESSMENT_SAMPLE_RATE = 44100;
 export const SINGING_ASSESSMENT_BUFFER_SIZE = 2048;
 export const SINGING_ASSESSMENT_SCORE_WEIGHTS = {
   pitchAgilityBlend: 0.5,
+  pitchStabilityBreathBlend: 0.5,
+  vocalConsistencyToneBlend: 0.5,
   pitchAccuracy: 0.4,
   pitchStability: 0.25,
   vocalConsistency: 0.2,
-  breathControl: 0.15,
 } as const;
 
 export const MARY_MELODY = [
@@ -107,6 +108,60 @@ const TRANSITION_LOOKAHEAD_SECONDS = 0.3;
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+export function combineSingingAssessmentMetrics({
+  pitchAccuracy,
+  pitchStability: toneScore,
+  vocalConsistency: rawVocalConsistency,
+  breathControl,
+}: Pick<
+  SingingAssessmentResult,
+  'pitchAccuracy' | 'pitchStability' | 'vocalConsistency' | 'breathControl'
+>): Pick<
+  SingingAssessmentResult,
+  'overallScore' | 'pitchAccuracy' | 'pitchStability' | 'vocalConsistency'
+> {
+  const safePitchAccuracy = clampFinite(pitchAccuracy);
+  const safeToneScore = clampFinite(toneScore);
+  const safeVocalConsistency = clampFinite(rawVocalConsistency);
+  const safeBreathControl = clampFinite(breathControl);
+
+  const pitchStability = round1(
+    safeToneScore *
+      (1 - SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStabilityBreathBlend) +
+      safeBreathControl *
+        SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStabilityBreathBlend,
+  );
+  const vocalConsistency = round1(
+    safeVocalConsistency *
+      (1 - SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistencyToneBlend) +
+      safeToneScore *
+        SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistencyToneBlend,
+  );
+
+  const overallWeight =
+    SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAccuracy +
+    SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStability +
+    SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistency;
+  const overallScore = round1(
+    clampFinite(
+      (safePitchAccuracy *
+        SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAccuracy +
+        pitchStability *
+          SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStability +
+        vocalConsistency *
+          SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistency) /
+        overallWeight,
+    ),
+  );
+
+  return {
+    overallScore,
+    pitchAccuracy: safePitchAccuracy,
+    pitchStability,
+    vocalConsistency,
+  };
 }
 
 function centsDistance(a: number, b: number): number {
@@ -441,6 +496,46 @@ function calculateBreathControl(
   return round1(clampFinite(average(noteDurationScores), 0, 100));
 }
 
+function lowerBoundFrameTimestamp(
+  frames: PitchFrame[],
+  timestamp: number,
+): number {
+  let low = 0;
+  let high = frames.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+
+    if (frames[middle].timestamp < timestamp) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
+function upperBoundFrameTimestamp(
+  frames: PitchFrame[],
+  timestamp: number,
+): number {
+  let low = 0;
+  let high = frames.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+
+    if (frames[middle].timestamp <= timestamp) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
 function calculateAgility(
   frames: PitchFrame[],
   startOffset: number,
@@ -459,45 +554,60 @@ function calculateAgility(
     }
 
     const boundary = nextNote.startTime + startOffset;
-    const previousFrames = frames.filter(
-      (frame) =>
-        frame.timestamp >=
-          boundary - TRANSITION_PREVIOUS_NOTE_WINDOW_SECONDS &&
-        frame.timestamp < boundary &&
-        Math.abs(frame.midi - previousNote.midi) <=
-          TRANSITION_PITCH_TOLERANCE_SEMITONES,
+    const previousStartIndex = lowerBoundFrameTimestamp(
+      frames,
+      boundary - TRANSITION_PREVIOUS_NOTE_WINDOW_SECONDS,
     );
-    const nextFrames = frames.filter(
-      (frame) =>
-        frame.timestamp >= boundary &&
-        frame.timestamp <= boundary + TRANSITION_LOOKAHEAD_SECONDS,
+    const previousEndIndex = lowerBoundFrameTimestamp(
+      frames,
+      boundary,
     );
-    const firstNextNoteFrame = nextFrames.find(
-      (frame) =>
-        Math.abs(frame.midi - nextNote.midi) <=
-        TRANSITION_PITCH_TOLERANCE_SEMITONES,
+    const nextStartIndex = previousEndIndex;
+    const nextEndIndex = upperBoundFrameTimestamp(
+      frames,
+      boundary + TRANSITION_LOOKAHEAD_SECONDS,
     );
 
-    if (!previousFrames.length || !firstNextNoteFrame) {
+    let lastPreviousFrameIndex = previousEndIndex - 1;
+
+    while (
+      lastPreviousFrameIndex >= previousStartIndex &&
+      Math.abs(frames[lastPreviousFrameIndex].midi - previousNote.midi) >
+        TRANSITION_PITCH_TOLERANCE_SEMITONES
+    ) {
+      lastPreviousFrameIndex -= 1;
+    }
+
+    let firstNextFrameIndex = nextStartIndex;
+
+    while (
+      firstNextFrameIndex < nextEndIndex &&
+      Math.abs(frames[firstNextFrameIndex].midi - nextNote.midi) >
+        TRANSITION_PITCH_TOLERANCE_SEMITONES
+    ) {
+      firstNextFrameIndex += 1;
+    }
+
+    if (
+      lastPreviousFrameIndex < previousStartIndex ||
+      firstNextFrameIndex >= nextEndIndex
+    ) {
       transitionScores.push(0);
       continue;
     }
 
-    const lastPreviousNoteFrame =
-      previousFrames[previousFrames.length - 1];
-    const transitionFrames = frames.filter(
-      (frame) =>
-        frame.timestamp >= lastPreviousNoteFrame.timestamp &&
-        frame.timestamp <= firstNextNoteFrame.timestamp,
-    );
+    const lastPreviousNoteFrame = frames[lastPreviousFrameIndex];
+    const firstNextNoteFrame = frames[firstNextFrameIndex];
     const transitionDuration =
       firstNextNoteFrame.timestamp - lastPreviousNoteFrame.timestamp;
+    const transitionFrameCount =
+      firstNextFrameIndex - lastPreviousFrameIndex + 1;
     const expectedFrameCount = Math.max(
       1,
       Math.round(transitionDuration / hopSeconds),
     );
     const continuityScore = clampFinite(
-      ((transitionFrames.length - 1) / expectedFrameCount) * 100,
+      ((transitionFrameCount - 1) / expectedFrameCount) * 100,
       0,
       100,
     );
@@ -689,9 +799,9 @@ export async function calculateSingingAssessmentScore(
     alignment.evaluations,
   );
 
-  const pitchStability = calculateStability(events);
+  const toneScore = calculateStability(events);
 
-  const vocalConsistency = calculateVocalConsistency(frames);
+  const rawVocalConsistency = calculateVocalConsistency(frames);
 
   const breathControl = calculateBreathControl(
     alignment.evaluations,
@@ -709,44 +819,35 @@ export async function calculateSingingAssessmentScore(
       agility * SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAgilityBlend,
   );
 
+  const metrics = combineSingingAssessmentMetrics({
+    pitchAccuracy,
+    pitchStability: toneScore,
+    vocalConsistency: rawVocalConsistency,
+    breathControl,
+  });
+
   const scores: ComponentScore[] = [
     { componentId: 'breathControl', scorePct: breathControl },
     { componentId: 'pitch', scorePct: pitchAccuracy },
-    { componentId: 'tone', scorePct: pitchStability },
-    { componentId: 'volume', scorePct: vocalConsistency },
+    { componentId: 'tone', scorePct: toneScore },
+    { componentId: 'volume', scorePct: rawVocalConsistency },
     { componentId: 'agility', scorePct: agility },
   ];
 
-  const overallScore = round1(
-    clampFinite(
-      pitchAccuracy *
-        SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchAccuracy +
-        pitchStability *
-          SINGING_ASSESSMENT_SCORE_WEIGHTS.pitchStability +
-        vocalConsistency *
-          SINGING_ASSESSMENT_SCORE_WEIGHTS.vocalConsistency +
-        breathControl *
-          SINGING_ASSESSMENT_SCORE_WEIGHTS.breathControl,
-    ),
-  );
-
   const feedback = createFeedback(
     breathControl,
-    melodyPitchAccuracy,
-    pitchStability,
-    vocalConsistency,
+    metrics.pitchAccuracy,
+    metrics.pitchStability,
+    metrics.vocalConsistency,
     agility,
     voicedCoverage,
     alignment.evaluations,
   );
 
   return {
-    overallScore,
+    ...metrics,
     scores,
     breathControl,
-    pitchAccuracy,
-    pitchStability,
-    vocalConsistency,
     agility,
     voicedFrameCount: frames.length,
     detectedNoteCount: events.length,

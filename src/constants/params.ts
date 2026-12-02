@@ -61,11 +61,6 @@ export const SUSTAINED_BREATH_PARAMS: Record<
   },
 };
 
-export const SUSTAINED_EXHALE_PARAMS =
-  SUSTAINED_BREATH_PARAMS;
-export const SUSTAINED_SSSS_PARAMS =
-  SUSTAINED_BREATH_PARAMS;
-
 export interface DiaphragmaticBreathingParams {
   inhaleSec: number;
   exhaleSec: number;
